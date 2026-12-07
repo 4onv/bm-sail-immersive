@@ -16,6 +16,13 @@ renderer/rendering_method.mobile="mobile"
 anti_aliasing/quality/msaa_3d=1
 vrs/mode=0
 
+; OpenXR is on for the Android PICO export. main.gd keeps the cockpit
+; camera when no OpenXR runtime is present, so desktop and the headless
+; self-test still run without a headset.
+; startup_alert stays off: Godot 4.7.2 shows a blocking OS alert when
+; OpenXR init fails and this flag is true (the engine default). That alert
+; waits on xmessage and stops the headless self-test. The warning still prints.
 [xr]
-openxr/enabled=false
+openxr/enabled=true
+openxr/startup_alert=false
 shaders/enabled=true

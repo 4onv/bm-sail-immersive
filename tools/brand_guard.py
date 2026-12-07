@@ -76,10 +76,26 @@ def scan_apk(apk: Path, pat) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument(
+        "path",
+        nargs="?",
+        help="directory to scan, or an .apk file to unpack and scan",
+    )
     ap.add_argument("--root", default=str(ROOT))
     ap.add_argument("--apk", help="optional unsigned or signed APK to unpack and scan")
     a = ap.parse_args()
     root = Path(a.root)
+    apk = a.apk
+    if a.path:
+        extra = Path(a.path)
+        if extra.is_dir():
+            root = extra
+        elif extra.is_file() and extra.suffix.lower() == ".apk":
+            if not apk:
+                apk = str(extra)
+        else:
+            print("brand-guard FAIL: path is not a directory or an APK: %s" % extra)
+            return 1
     pat = patterns()
     hits = []
     for f in iter_files(root):
@@ -88,13 +104,13 @@ def main() -> int:
         except UnicodeDecodeError:
             continue
         hits.extend(scan_text(str(f.relative_to(root)), text, pat))
-    if a.apk:
-        hits.extend(scan_apk(Path(a.apk), pat))
+    if apk:
+        hits.extend(scan_apk(Path(apk), pat))
     if hits:
         print("brand-guard FAIL (%d hit(s)):" % len(hits))
         print("\n".join(hits[:80]))
         return 1
-    print("brand-guard PASS (root=%s%s)" % (root, (", apk="+a.apk if a.apk else "")))
+    print("brand-guard PASS (root=%s%s)" % (root, (", apk="+apk if apk else "")))
     return 0
 
 if __name__ == "__main__":

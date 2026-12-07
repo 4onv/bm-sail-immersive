@@ -109,6 +109,8 @@ func _build_world() -> void:
 	cam.add_child(banner)
 
 func _try_start_xr() -> void:
+	# Desktop fallback: OpenXR is enabled for the PICO export, but this scene
+	# stays on the cockpit camera when no headset runtime is available.
 	var xr := XRServer.find_interface("OpenXR")
 	if xr and (xr.is_initialized() or xr.initialize()):
 		get_viewport().use_xr = true

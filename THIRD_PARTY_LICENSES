@@ -28,6 +28,20 @@ DOI: <https://doi.org/10.24381/cds.adbb2d47>.
 
 ERA5 is the reanalysis wind source, and ERA5-Ocean (C3S) is the wave source, for the modes named in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
 
+## Godot OpenXR Vendors plugin
+
+MIT License.
+
+Upstream: <https://github.com/GodotVR/godot_openxr_vendors> (release [5.2.0-stable](https://github.com/GodotVR/godot_openxr_vendors/releases/tag/5.2.0-stable)).
+
+Archive downloaded: `godotopenxrvendorsaddon.zip` from that release.
+
+SHA-256: `2a3958fff0de2dbdc4f1a036b5e4cfcea12ae7e45f8deebf4b45e5e9718c4e35`.
+
+The copy in `godot/addons/godotopenxrvendors/` keeps the upstream MIT `LICENSE` and `CONTRIBUTORS.md`. It includes only what the Android PICO debug export needs from that archive: the Android arm64 GDExtension libraries, the Linux x86_64 editor library (so CI can export), and `godotopenxr-pico-debug.aar`. Other vendor binaries from the same archive are not in the tree.
+
+The file `godot/addons/godotopenxrvendors/pico/LICENSE`, shipped inside the same official archive, is the Apache License 2.0 text for the PICO loader component. It is kept next to that component. The plugin README states that some vendor-specific components use separate licence terms.
+
 ## NOAA GFS
 
 US Government work. **No endorsement by NOAA implied.**
