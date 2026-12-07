@@ -7,7 +7,9 @@ The on-screen name is the pair from `godot/scripts/boat_spec.gd`:
 - EN: 46 ft cruising catamaran (generic illustration)
 - FR: Catamaran de croisière 46 pieds (illustration générique)
 
-No builder, brand, or production-model name is used. The mesh is boxes and one triangle with flat colours (`godot/scenes/cockpit.tscn`, `godot/scripts/cockpit_layout.gd`). Axes: **-Z is the bow**, **+X is starboard**, **Y is up**, waterline **Y = 0**.
+No builder, brand, or production-model name is used. The mesh is built at load by `godot/scripts/boat_mesh.gd` (flat `StandardMaterial3D` colours, no texture): two slender hulls, a bridgedeck and coachroof, an open cockpit well, two trampolines, a mast, a boom, a sail, rudders and stub keels. Anchors stay in `godot/scripts/cockpit_layout.gd`. Axes: **-Z is the bow**, **+X is starboard**, **Y is up**, waterline **Y = 0**.
+
+The silhouette is generic on purpose: raked stem, transom stern, one plain coachroof band, cockpit aft of the cabin, no hard top over the helm, no logo and no decal. The only on-screen words are the generic EN/FR name already required on the instrument panel.
 
 Published figures are only the LOA, beam, and draft already in `boat_spec.gd` and [`POLAR_SOURCES.md`](POLAR_SOURCES.md). LWL, displacement, and sail area stay in that file. This mesh does not use them and does not claim the triangle matches the published sail area.
 
@@ -49,7 +51,7 @@ The desktop fallback camera stays a child of that origin at local `(0, 1.6, 0)` 
 | Instrument panel above the wheel centre | 0.28 m | estimate | ESTIMATE (layout choice, no source). |
 | Instrument panel size | 1.20 m × 0.40 m × 0.05 m | estimate | ESTIMATE (layout choice, no source). |
 | Mast station | Z = -1.4 m | estimate | ESTIMATE (layout choice, no source). Forward of midships. Previous primitive. |
-| Mast height | 18 m | estimate | ESTIMATE (layout choice, no source). Previous primitive. Base on the bridgedeck top. Not a measured spar. |
+| Mast height | 18 m | estimate | ESTIMATE (layout choice, no source). Carried from the previous grey box so the sail-view target at 4.5 m stays on the spar. Base on the bridgedeck top. Not a measured spar and not a published figure. |
 | Mast thickness | 0.16 m | estimate | ESTIMATE (layout choice, no source). |
 | Boom height | 3.0 m | estimate | ESTIMATE (layout choice, no source). Previous primitive. |
 | Boom thickness | 0.12 m | estimate | ESTIMATE (layout choice, no source). |
@@ -60,6 +62,26 @@ The desktop fallback camera stays a child of that origin at local `(0, 1.6, 0)` 
 | Cabin side inset | 1.0 m each side | estimate | ESTIMATE (layout choice, no source). |
 | Cabin length | 0.34 × LOA | estimate | ESTIMATE (layout choice, no source). Centre at Z = -1.2 m. |
 | Leg thickness | 0.04 m | estimate | ESTIMATE (layout choice, no source). |
+| Canoe-body draft | 1.15 m | estimate | ESTIMATE (layout choice, no source). Bottom of the hull shell. The stub keel continues down to the published draft. Not a published lines draft. |
+| Stem rake | 1.15 m | estimate | ESTIMATE (layout choice, no source). Aft shift of the keel in the entry, below 65% of the section depth. The sheer stays on the station. The bow rakes. Not a vertical stem and not a builder profile. |
+| Transom breadth | 0.70 × hull half-breadth | estimate | ESTIMATE (layout choice, no source). The stern is a transom, not a point. |
+| Widest hull station | 0.45 bow to stern | estimate | ESTIMATE (layout choice, no source). Not a published prismatic coefficient. |
+| Entry fullness | 1.55 | estimate | ESTIMATE (layout choice, no source). Unitless. Higher is finer. Not a published lines coefficient. |
+| Forefoot station | 0.24 | estimate | ESTIMATE (layout choice, no source). Rocker has faded by this station (bow = 0, stern = 1). |
+| Forefoot rise | 1.35 | estimate | ESTIMATE (layout choice, no source). Unitless. How quickly the forefoot rises toward the stem. |
+| Stern rocker station | 0.82 | estimate | ESTIMATE (layout choice, no source). Stern rocker starts here. |
+| Transom rocker | 0.22 | estimate | ESTIMATE (layout choice, no source). Fraction of canoe-body depth the keel has risen at the transom. |
+| Rake fade station | 0.30 | estimate | ESTIMATE (layout choice, no source). Stem rake has faded by this station. |
+| Stub keel | chord 1.10 m, thickness 0.10 m, station 0.50, tip 0.64 × chord | estimate | ESTIMATE (layout choice, no source). Tip at the published draft. Root pushed 0.04 m into the shell so the fin meets the canoe body. Not a copied keel plan. |
+| Rudder | chord 0.42 m, thickness 0.06 m, station 0.93, tip 0.60 × chord | estimate | ESTIMATE (layout choice, no source). Same draft as the stub keel. Not a copied blade plan. |
+| Trampolines | sag 0.08 m, centre gap 0.20 m, bow inset 0.70 m | estimate | ESTIMATE (layout choice, no source). Two nets forward of the bridgedeck. Not a measured cloth. |
+| Cockpit coaming | height 0.32 m, thickness 0.08 m | estimate | ESTIMATE (layout choice, no source). Port, starboard and forward only. The aft end is open. No hard top. |
+| Coachroof band | height 0.28 m, 0.38 m above the deck, 0.012 m proud | estimate | ESTIMATE (layout choice, no source). One plain band. Not a window grid. |
+| Coachroof rake | 0.55 m | estimate | ESTIMATE (layout choice, no source). Front face leans aft from the deck to the roof. The cabin uses the existing cabin length, inset and height. |
+| Masthead fraction | 0.55 | estimate | ESTIMATE (layout choice, no source). Head thickness / base thickness. The 18 m mast height is not a published figure. |
+| Boom tip fraction | 0.62 | estimate | ESTIMATE (layout choice, no source). Tip thickness / root thickness. |
+| Sail camber | 0.35 m | estimate | ESTIMATE (layout choice, no source). Lateral belly of the mainsail triangle. Not the published sail area. |
+| Wheel inner fraction | 0.72 | estimate | ESTIMATE (layout choice, no source). Inner radius / outer radius. Outer diameter stays 0.56 m. |
 
 Helm world position from the rows above: Y = 1.225 + 0.95 = 2.175 m, Z = 3.6 − 0.610 = 2.990 m, X = 0.
 
@@ -70,21 +92,22 @@ Bow is up. Port is left. The outer rectangle is LOA by beam. The drawing is sche
 ```
                  bow (-Z)
                     ^
-   +----------------+----------------+   x = +/- 3.675 m (beam / 2)
-   | hull port      |     hull stbd  |
-   |                |                |
-   |           [ cabin ]             |   cabin centre Z = -1.2 m
-   |              mast                |   mast Z = -1.4 m
-   |         sail view target         |
-   |                                  |
-   |            [ panel ]             |
-   |            (wheel)               |   helm Z = 2.990 m
-   |            (seat)                |   seated / standing Z = 3.6 m
-   |                                  |
-   +----------------+----------------+
+        hull tip          hull tip      stems stay apart; rake is in profile
+   +----+                 +----+
+   |    \____ trampoline ____/    |
+   |           [ cabin ]          |   cabin centre Z = -1.2 m, one plain band
+   |             mast             |   mast Z = -1.4 m
+   |        sail view target      |
+   |         open cockpit         |   no hard top; well is aft
+   |           [ panel ]          |
+   |           (wheel)            |   helm Z = 2.990 m
+   |           (seat)             |   seated / standing Z = 3.6 m
+   +----+                 +----+
+        transom           transom
                     v
                 stern (+Z)
             length = LOA = 13.9 m
+     outer width at midships = beam = 7.35 m
 ```
 
 `Hull_Port` is the port hull centre (−X). `Hull_Starboard` is +X. `Bridgedeck` is the deck-box centre. `Origin_Seated` and `Origin_Standing` share the seat's X and Z.

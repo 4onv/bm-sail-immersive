@@ -1,6 +1,6 @@
 class_name CockpitLayout
 extends Node3D
-## Grey-box cockpit for a generic 46 ft cruising catamaran.
+## Generic 46 ft cruising catamaran. The mesh is built at load by boat_mesh.gd.
 ## Published scale is only BoatSpec (docs/POLAR_SOURCES.md): LOA, beam, draft.
 ## Every other length is an ESTIMATE. A midpoint of a cited human-body range
 ## is not a percentile and not a production-boat figure. A layout choice has
@@ -106,6 +106,9 @@ const PANEL_WIDTH_M := 1.20
 const PANEL_HEIGHT_M := 0.40
 const PANEL_THICKNESS_M := 0.05
 const MAST_Z_M := -1.4
+## ESTIMATE (layout choice, no source). Carried from the previous grey box so
+## Sail_View_Target stays on the spar. Not a measured mast height and not a
+## published figure.
 const MAST_HEIGHT_M := 18.0
 const MAST_THICKNESS_M := 0.16
 const BOOM_Y_M := 3.0
@@ -118,6 +121,97 @@ const CABIN_SIDE_INSET_M := 1.0
 const CABIN_LENGTH_FRACTION := 0.34
 const CABIN_Z_M := -1.2
 const LEG_THICKNESS_M := 0.04
+
+## ESTIMATE (layout choice, no source). Canoe-body bottom. The stub keel,
+## not this shell, reaches BoatSpec.DRAFT_M. Not a published lines draft.
+const HULL_CANOE_DRAFT_M := 1.15
+
+## ESTIMATE (layout choice, no source). Lower stem sits this far aft of the
+## deck nose. The bow rakes. Not a vertical stem and not a builder profile.
+const STEM_RAKE_M := 1.15
+
+## ESTIMATE (layout choice, no source). Transom half-breadth / hull half-breadth.
+## The stern is cut off, not pointed.
+const TRANSOM_BREADTH_FRACTION := 0.70
+
+## ESTIMATE (layout choice, no source). Station from bow (0) to stern (1)
+## where the hull is widest. Not a published prismatic coefficient.
+const HULL_MAX_BEAM_STATION := 0.45
+
+## ESTIMATE (layout choice, no source). Unitless entry fullness. Higher is finer.
+## Not a published lines coefficient.
+const HULL_ENTRY_POWER := 1.55
+
+## ESTIMATE (layout choice, no source). Rocker has faded by this station.
+const HULL_FOREFOOT_STATION := 0.24
+
+## ESTIMATE (layout choice, no source). Unitless. How quickly the forefoot
+## rises toward the stem.
+const HULL_FOREFOOT_POWER := 1.35
+
+## ESTIMATE (layout choice, no source). Stern rocker starts at this station.
+const HULL_STERN_ROCKER_STATION := 0.82
+
+## ESTIMATE (layout choice, no source). Fraction of canoe-body depth the keel
+## has risen at the transom.
+const HULL_TRANSOM_ROCKER := 0.22
+
+## ESTIMATE (layout choice, no source). Stem rake has faded by this station.
+const HULL_RAKE_STATION := 0.30
+
+## ESTIMATE (layout choice, no source). Stub-keel chord, thickness, station
+## and tip chord as a fraction of the root chord. The tip is at the published draft.
+const KEEL_CHORD_M := 1.10
+const KEEL_THICKNESS_M := 0.10
+const KEEL_STATION := 0.50
+const KEEL_TIP_FRACTION := 0.64
+
+## ESTIMATE (layout choice, no source). How far the fin root is pushed up into
+## the canoe body so the shell and the fin meet.
+const KEEL_ROOT_INSET_M := 0.04
+
+## ESTIMATE (layout choice, no source). Rudder chord, thickness, station and
+## tip fraction. Same draft as the stub keel. Not a copied blade plan.
+const RUDDER_CHORD_M := 0.42
+const RUDDER_THICKNESS_M := 0.06
+const RUDDER_STATION := 0.93
+const RUDDER_TIP_FRACTION := 0.60
+
+## ESTIMATE (layout choice, no source). Two foredeck nets. Sag is below the
+## deck edge. The gap is the open slot on the centreline. The bow inset keeps
+## the lacing aft of the stem.
+const TRAMPOLINE_SAG_M := 0.08
+const TRAMPOLINE_CENTER_GAP_M := 0.20
+const TRAMPOLINE_BOW_INSET_M := 0.70
+
+## ESTIMATE (layout choice, no source). Cockpit coaming above the sole.
+## No roof: the aft end of the well is open.
+const COAMING_HEIGHT_M := 0.32
+const COAMING_THICKNESS_M := 0.08
+
+## ESTIMATE (layout choice, no source). One plain band on the coachroof.
+## Not a window grid. Proud of the shell so the faces do not flicker.
+const WINDOW_BAND_HEIGHT_M := 0.28
+const WINDOW_BAND_LIFT_M := 0.38
+const WINDOW_BAND_PROUD_M := 0.012
+
+## ESTIMATE (layout choice, no source). Coachroof front face leans aft by this
+## much from the deck to the roof. The cockpit aft of the cabin has no hard top.
+const COACHROOF_RAKE_M := 0.55
+
+## ESTIMATE (layout choice, no source). Masthead thickness / base thickness.
+## Mast height stays MAST_HEIGHT_M and is not a published spar length.
+const MAST_HEAD_FRACTION := 0.55
+
+## ESTIMATE (layout choice, no source). Boom tip thickness / root thickness.
+const BOOM_TIP_FRACTION := 0.62
+
+## ESTIMATE (layout choice, no source). Lateral belly of the mainsail.
+## Not the published sail area.
+const SAIL_CAMBER_M := 0.35
+
+## ESTIMATE (layout choice, no source). Inner radius / outer radius of the wheel.
+const WHEEL_INNER_FRACTION := 0.72
 
 ## Table 1 "Hip Breadth, Sitting", application "Width of seat pan":
 ## 0.315 m to 0.465 m. ESTIMATE: midpoint.
@@ -164,88 +258,8 @@ func _anchor(node_name: String, pos: Vector3) -> Node3D:
 	return n
 
 func _build_meshes() -> void:
-	var white := _mat(Color(0.93, 0.94, 0.95))
-	var grey := _mat(Color(0.55, 0.58, 0.62))
-	var teak := _mat(Color(0.55, 0.40, 0.25))
-	var dark := _mat(Color(0.16, 0.18, 0.22))
-	var hull_size := Vector3(HULL_WIDTH_M, BRIDGEDECK_TOP_M + BoatSpec.DRAFT_M, BoatSpec.LOA_M)
-	_box(get_node("Hull_Port"), hull_size, Vector3.ZERO, white, "HullMesh_Port")
-	_box(get_node("Hull_Starboard"), hull_size, Vector3.ZERO, white, "HullMesh_Starboard")
-	var deck_len := BoatSpec.LOA_M * BRIDGEDECK_LENGTH_FRACTION
-	_box(get_node("Bridgedeck"), Vector3(BoatSpec.BEAM_M, BRIDGEDECK_THICKNESS_M, deck_len), Vector3.ZERO, grey, "BridgedeckMesh")
-	var cabin_size := Vector3(BoatSpec.BEAM_M - 2.0 * CABIN_SIDE_INSET_M, CABIN_HEIGHT_M, BoatSpec.LOA_M * CABIN_LENGTH_FRACTION)
-	var cabin_pos := Vector3(0.0, BRIDGEDECK_TOP_M + CABIN_HEIGHT_M * 0.5, CABIN_Z_M)
-	_box(self, cabin_size, cabin_pos, white, "Cabin")
-	var pad_size := Vector3(BoatSpec.BEAM_M - 2.0 * COCKPIT_SIDE_INSET_M, COCKPIT_PAD_THICKNESS_M, COCKPIT_FLOOR_LENGTH_M)
-	var pad_pos := Vector3(0.0, BRIDGEDECK_TOP_M + COCKPIT_PAD_THICKNESS_M * 0.5, COCKPIT_STATION_Z_M)
-	_box(self, pad_size, pad_pos, teak, "CockpitSole")
-	_build_seat(teak)
-	_build_helm(grey, dark)
-	_build_rig(grey)
-
-func _build_seat(teak: Material) -> void:
-	var top := SOLE_TOP_M + SEAT_HEIGHT_M
-	var cushion_y := top - SEAT_CUSHION_THICKNESS_M * 0.5
-	_box(self, Vector3(SEAT_WIDTH_M, SEAT_CUSHION_THICKNESS_M, SEAT_DEPTH_M), Vector3(0.0, cushion_y, COCKPIT_STATION_Z_M), teak, "Seat")
-	var leg_h := SEAT_HEIGHT_M - SEAT_CUSHION_THICKNESS_M
-	var leg_y := SOLE_TOP_M + leg_h * 0.5
-	var hx := SEAT_WIDTH_M * 0.5 - LEG_THICKNESS_M * 0.5
-	var hz := SEAT_DEPTH_M * 0.5 - LEG_THICKNESS_M * 0.5
-	var leg_size := Vector3(LEG_THICKNESS_M, leg_h, LEG_THICKNESS_M)
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			_box(self, leg_size, Vector3(sx * hx, leg_y, COCKPIT_STATION_Z_M + sz * hz), teak, "SeatLeg")
-
-func _build_helm(grey: Material, dark: Material) -> void:
-	var helm := get_node("Helm") as Node3D
-	_box(helm, Vector3(WHEEL_DIAMETER_M, WHEEL_DIAMETER_M, WHEEL_THICKNESS_M), Vector3.ZERO, grey, "Wheel")
-	var pedestal_h := HELM_ABOVE_SOLE_M - WHEEL_DIAMETER_M * 0.5
-	var pedestal_y := -(HELM_ABOVE_SOLE_M + WHEEL_DIAMETER_M * 0.5) * 0.5
-	_box(helm, Vector3(PEDESTAL_WIDTH_M, pedestal_h, PEDESTAL_WIDTH_M), Vector3(0.0, pedestal_y, 0.0), grey, "Pedestal")
-	var panel := get_node("Instruments_Panel") as Node3D
-	_box(panel, Vector3(PANEL_WIDTH_M, PANEL_HEIGHT_M, PANEL_THICKNESS_M), Vector3.ZERO, dark, "Panel")
-	var label := Label3D.new()
-	label.name = "BoatName"
-	label.text = boat_name_text()
-	label.font_size = 28
-	label.pixel_size = 0.0009
-	label.outline_size = 4
-	label.width = PANEL_WIDTH_M * 0.9
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.modulate = Color(0.95, 0.96, 0.97)
-	# Label3D faces -Z. The helmsman is aft (+Z), looking toward the bow.
-	label.position = Vector3(0.0, 0.0, PANEL_THICKNESS_M)
-	label.rotation_degrees = Vector3(0.0, 180.0, 0.0)
-	panel.add_child(label)
-
-func _build_rig(grey: Material) -> void:
-	var mast_y := BRIDGEDECK_TOP_M + MAST_HEIGHT_M * 0.5
-	_box(self, Vector3(MAST_THICKNESS_M, MAST_HEIGHT_M, MAST_THICKNESS_M), Vector3(0.0, mast_y, MAST_Z_M), grey, "Mast")
-	var boom := Node3D.new()
-	boom.name = "Boom"
-	boom.position = Vector3(0.0, BOOM_Y_M, MAST_Z_M)
-	add_child(boom)
-	_box(boom, Vector3(BOOM_THICKNESS_M, BOOM_THICKNESS_M, SAIL_FOOT_M), Vector3(0.0, 0.0, SAIL_FOOT_M * 0.5), grey, "BoomMesh")
-	var sail := MeshInstance3D.new()
-	sail.name = "Sail"
-	sail.mesh = _sail_mesh()
-	var cloth := _mat(Color(0.97, 0.97, 0.94), 0.9)
-	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
-	sail.material_override = cloth
-	boom.add_child(sail)
-
-func _sail_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tack := Vector3(0.0, 0.0, 0.0)
-	var head := Vector3(0.0, SAIL_LUFF_M, 0.0)
-	var clew := Vector3(0.0, 0.0, SAIL_FOOT_M)
-	for v in [tack, head, clew]:
-		st.set_normal(Vector3.RIGHT)
-		st.add_vertex(v)
-	return st.commit()
+	# Home-made ArrayMesh. Anchors above are not moved.
+	preload("res://scripts/boat_mesh.gd").new().attach(self)
 
 func combined_mesh_aabb() -> AABB:
 	var box := AABB()
@@ -276,20 +290,3 @@ func _world_aabb(mi: MeshInstance3D) -> AABB:
 				var corner := origin + Vector3(size.x * float(ix), size.y * float(iy), size.z * float(iz))
 				box = box.expand(xf * corner)
 	return box
-
-func _box(parent: Node, size: Vector3, pos: Vector3, mat: Material, node_name: String) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var mi := MeshInstance3D.new()
-	mi.name = node_name
-	mi.mesh = mesh
-	mi.position = pos
-	mi.material_override = mat
-	parent.add_child(mi)
-	return mi
-
-func _mat(c: Color, rough := 0.6) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = rough
-	return m
