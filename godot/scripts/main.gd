@@ -28,6 +28,7 @@ var boat: Boat
 var ocean: MeshInstance3D
 var ocean_mat: ShaderMaterial
 var cam: Camera3D
+var sky_sun: SkySun
 var xr_origin: XROrigin3D
 var hud: Label3D
 var banner: Label3D
@@ -52,20 +53,7 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- world --
 func _build_world() -> void:
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
-	e.sky = sky
-	e.background_mode = Environment.BG_SKY
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.environment = e
-	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-35, -40, 0)
-	sun.light_energy = 1.1
-	add_child(sun)
+	sky_sun = $SkySun as SkySun
 
 	boat = Boat.new()
 	add_child(boat)
@@ -204,8 +192,10 @@ func _fmt(v: float, d := 1) -> String:
 func _process(dt: float) -> void:
 	scene_t += dt
 	if store.data.is_empty():
+		_push_sun()
 		return
 	var hour := sim_s / 3600.0
+	_push_sun()
 	var tws := store.at(progress_nm, hour, "wind_speed_10m")
 	var wdir := store.at(progress_nm, hour, "wind_direction_10m")
 	var gust := store.at(progress_nm, hour, "wind_gusts_10m")
@@ -273,6 +263,15 @@ func _process(dt: float) -> void:
 
 	_fill_audio(tws)
 	_update_hud(tws, wdir, gust, hs, wvdir, wvper, twa)
+
+## Active baked sample: voyage seconds and the leg position at progress_nm.
+## Missing time or position is n/a inside SkySun. No date is invented here.
+func _push_sun() -> void:
+	if sky_sun == null:
+		return
+	var sample := SkySun.baked_sample(store.data, leg, progress_nm, sim_s)
+	sky_sun.set_sample(float(sample["utc_unix"]), float(sample["lat_deg"]), float(sample["lon_deg"]), bool(sample["ok"]))
+
 
 func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, wvper: float, twa: float) -> void:
 	var fr := lang == "fr"

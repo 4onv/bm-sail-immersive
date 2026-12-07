@@ -34,6 +34,7 @@ func _init() -> void:
 
 func _finish() -> void:
 	_ok = _cockpit() and _ok
+	_ok = _sky_sun() and _ok
 	print("SELFTEST ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
 
@@ -716,4 +717,152 @@ func _perf_budget_doc() -> bool:
 			ok = false
 	if ok:
 		print("PERF-BUDGET doc OK")
+	return ok
+
+## NOAA solar position, baked time/position, and the CC0 sky file.
+## Printed by https://gml.noaa.gov/grad/solcalc/ (page script main.js, read 2026-12-07).
+## The page rounds with floor(x*100+0.5)/100. Tolerance here is 0.05 degrees.
+## The acceptance limit is 0.5 degrees. Azimuth uses the shorter arc.
+## 1. 2010-06-21 19:00:00 UTC, lat 40, lon -105 -> elevation 73.44, azimuth 178.53
+## 2. 2026-12-10 12:00:00 UTC, lat 46.1541, lon -1.167 -> elevation 20.95, azimuth 180.63
+## 3. 2026-01-15 18:00:00 UTC, lat -33.9, lon 18.4 -> elevation -0.38, azimuth 243.80
+func _sky_sun() -> bool:
+	var ok := true
+	var cases := [
+		[2010, 6, 21, 19, 0, 0, 40.0, -105.0, 73.44, 178.53],
+		[2026, 12, 10, 12, 0, 0, 46.1541, -1.167, 20.95, 180.63],
+		[2026, 1, 15, 18, 0, 0, -33.9, 18.4, -0.38, 243.80],
+	]
+	for c in cases:
+		var utc := _sky_unix(int(c[0]), int(c[1]), int(c[2]), int(c[3]), int(c[4]), int(c[5]))
+		var pos := SkySun.solar_position(utc, float(c[6]), float(c[7]))
+		var el_ok := absf(pos.x - float(c[8])) <= 0.05
+		var az_ok := _ang_delta(pos.y, float(c[9])) <= 0.05
+		print("sun ", c[0], "-", c[1], "-", c[2], " ", c[3], ":00 UTC el ", pos.x, " az ", pos.y, " ", "OK" if el_ok and az_ok else "FAIL")
+		ok = ok and el_ok and az_ok
+	var nan_pos := SkySun.solar_position(NAN, 40.0, -105.0)
+	var nan_ok := is_nan(nan_pos.x) and is_nan(nan_pos.y)
+	print("sun non-finite ", "OK" if nan_ok else "FAIL")
+	ok = ok and nan_ok
+
+	var leg := _read_json("res://data/leg-larochelle-60nm.json")
+	var forecast := _read_json("res://data/weather-forecast-2026-12-10.json")
+	var at0 := SkySun.baked_sample(forecast, leg, 0.0, 0.0)
+	var at0_ok := bool(at0["ok"]) and is_equal_approx(float(at0["lat_deg"]), 46.1541) and is_equal_approx(float(at0["lon_deg"]), -1.167)
+	at0_ok = at0_ok and absf(float(at0["utc_unix"]) - _sky_unix(2026, 12, 10, 0, 0, 0)) < 0.5
+	print("sun bake nm0 ", "OK" if at0_ok else "FAIL")
+	ok = ok and at0_ok
+	var mid := SkySun.baked_sample(forecast, leg, 1.11, 0.0)
+	var mid_ok := bool(mid["ok"]) and absf(float(mid["lat_deg"]) - 46.145365) < 0.00002 and absf(float(mid["lon_deg"]) - (-1.19056)) < 0.00002
+	print("sun bake midpoint ", mid["lat_deg"], " ", mid["lon_deg"], " ", "OK" if mid_ok else "FAIL")
+	ok = ok and mid_ok
+	var at60 := SkySun.baked_sample(forecast, leg, 60.0, 12.0 * 3600.0)
+	var at60_ok := bool(at60["ok"]) and is_equal_approx(float(at60["lat_deg"]), 45.9327) and is_equal_approx(float(at60["lon_deg"]), -2.22468)
+	at60_ok = at60_ok and absf(float(at60["utc_unix"]) - _sky_unix(2026, 12, 10, 12, 0, 0)) < 0.5
+	print("sun bake nm60 ", at60["lon_deg"], " ", "OK" if at60_ok else "FAIL")
+	ok = ok and at60_ok
+	var clim := _read_json("res://data/weather-climatology-2027-05-15.json")
+	var clim_s := SkySun.baked_sample(clim, leg, 0.0, 0.0)
+	var clim_ok := not bool(clim_s["ok"])
+	print("sun climatology n/a ", "OK" if clim_ok else "FAIL")
+	ok = ok and clim_ok
+	var hole := SkySun.baked_sample({}, {"points": [{"nm": 0.0, "lat": null, "lon": 1.0}]}, 0.0, 0.0)
+	var hole_ok := not bool(hole["ok"])
+	print("sun missing position ", "OK" if hole_ok else "FAIL")
+	ok = ok and hole_ok
+
+	var node := SkySun.new()
+	root.add_child(node)
+	var day_utc := _sky_unix(2026, 12, 10, 12, 0, 0)
+	node.set_sample(day_utc, 46.1541, -1.167, true)
+	var day_ok := not node.is_na and is_equal_approx(node.sun.light_energy, SkySun.DAY_SUN_ENERGY)
+	day_ok = day_ok and is_equal_approx(node.sky_mat.energy_multiplier, SkySun.DAY_SKY_ENERGY)
+	var night_utc := _sky_unix(2026, 1, 15, 18, 0, 0)
+	node.set_sample(night_utc, -33.9, 18.4, true)
+	var night_ok := not node.is_na and node.applied_elevation < 0.0
+	night_ok = night_ok and is_equal_approx(node.sun.light_energy, SkySun.NIGHT_SUN_ENERGY)
+	night_ok = night_ok and is_equal_approx(node.sky_mat.energy_multiplier, SkySun.NIGHT_SKY_ENERGY)
+	night_ok = night_ok and node.sun.light_color == Color.WHITE
+	var lights := 0
+	for child in node.get_children():
+		if child is DirectionalLight3D:
+			lights += 1
+		if str(child.name).to_lower().find("moon") >= 0:
+			night_ok = false
+	night_ok = night_ok and lights == 1
+	var env := (node.get_node("WorldEnvironment") as WorldEnvironment).environment
+	var tone_ok := env.tonemap_mode == Environment.TONE_MAPPER_FILMIC and is_equal_approx(env.tonemap_exposure, SkySun.EXPOSURE)
+	tone_ok = tone_ok and env.sky_rotation == Vector3.ZERO and env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY
+	print("sun day/night/filmic ", "OK" if day_ok and night_ok and tone_ok else "FAIL")
+	ok = ok and day_ok and night_ok and tone_ok
+
+	var guessed := SkySun.solar_position(day_utc, 40.0, -105.0)
+	var lines_before := node.logged_lines.size()
+	node.set_sample(day_utc, 40.0, -105.0, false)
+	node.set_sample(NAN, NAN, NAN, false)
+	var na_ok := node.is_na and node.logged_lines.size() == lines_before + 1
+	na_ok = na_ok and node.logged_lines[node.logged_lines.size() - 1] == "bmsail: sun n/a"
+	na_ok = na_ok and is_equal_approx(node.applied_elevation, SkySun.DEFAULT_ELEVATION_DEG)
+	na_ok = na_ok and is_equal_approx(node.applied_azimuth, SkySun.DEFAULT_AZIMUTH_DEG)
+	na_ok = na_ok and (absf(node.applied_elevation - guessed.x) > 1.0 or _ang_delta(node.applied_azimuth, guessed.y) > 1.0)
+	na_ok = na_ok and is_equal_approx(node.sun.light_energy, SkySun.DAY_SUN_ENERGY)
+	print("sun missing input n/a ", "OK" if na_ok else "FAIL")
+	ok = ok and na_ok
+	var credits_ok := SkySun.CREDIT_EN.find("CC0") >= 0 and SkySun.CREDIT_FR.find("CC0") >= 0 and SkySun.CREDIT_EN != SkySun.CREDIT_FR
+	print("sun credits ", "OK" if credits_ok else "FAIL")
+	ok = ok and credits_ok
+	ok = _sky_file() and ok
+	node.queue_free()
+	return ok
+
+func _sky_unix(year: int, month: int, day: int, hour: int, minute: int, second: int) -> float:
+	return float(Time.get_unix_time_from_datetime_dict({
+		"year": year, "month": month, "day": day, "hour": hour, "minute": minute, "second": second,
+	}))
+
+func _ang_delta(got: float, expected: float) -> float:
+	return absf(fposmod(got - expected + 180.0, 360.0) - 180.0)
+
+func _sky_file() -> bool:
+	var path := "res://assets/sky/kloofendal_overcast_puresky_1k.hdr"
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		print("FAIL sky file missing")
+		return false
+	var nbytes := f.get_length()
+	var head := f.get_buffer(1024).get_string_from_utf8()
+	f.close()
+	var re := RegEx.new()
+	re.compile("-Y\\s+(\\d+)\\s+\\+X\\s+(\\d+)")
+	var found := re.search(head)
+	if found == null:
+		print("FAIL sky header")
+		return false
+	var height := int(found.get_string(1))
+	var width := int(found.get_string(2))
+	var size_ok := nbytes <= SkySun.HDRI_BYTE_CAP and width <= 2048 and height <= 2048 and width > 0 and height > 0
+	print("sky file ", width, "x", height, " bytes ", nbytes, " ", "OK" if size_ok else "FAIL")
+	var ok := size_ok
+	var imported := ProjectSettings.globalize_path("res://.godot/imported")
+	var dir := DirAccess.open(imported)
+	if dir == null:
+		print("FAIL sky import cache missing")
+		return false
+	var saw := false
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if name.begins_with("kloofendal_overcast_puresky_1k.hdr") and name.ends_with(".ctex"):
+			saw = true
+			var packed := FileAccess.open(imported.path_join(name), FileAccess.READ)
+			var packed_n := packed.get_length()
+			packed.close()
+			var packed_ok := packed_n <= SkySun.HDRI_BYTE_CAP
+			print("sky import ", name, " bytes ", packed_n, " ", "OK" if packed_ok else "FAIL")
+			ok = ok and packed_ok
+		name = dir.get_next()
+	dir.list_dir_end()
+	if not saw:
+		print("FAIL sky ctex missing")
+		ok = false
 	return ok

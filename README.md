@@ -58,8 +58,9 @@ Credits:
 - **Open-Meteo, CC BY 4.0**
 - **Copernicus Climate Change Service (C3S) ERA5, DOI 10.24381/cds.adbb2d47** (licence and attribution wording as in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md))
 - **NOAA GFS — no endorsement by NOAA implied**
+- **Sky: Kloofendal Overcast (Pure Sky) by Greg Zaal, Poly Haven, CC0.**
 
-Whether baked Open-Meteo data in this hackathon entry counts as non-commercial use is still pending, as recorded in [`docs/PLAN.md`](docs/PLAN.md) (6 Dec 2026). Until an answer arrives, the app keeps the baked files and the credits above.
+The on-screen credits panel is later (PICO-42). Whether baked Open-Meteo data in this hackathon entry counts as non-commercial use is still pending, as recorded in [`docs/PLAN.md`](docs/PLAN.md) (6 Dec 2026). Until an answer arrives, the app keeps the baked files and the credits above.
 
 Component licences: [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES) and [`ASSETS.md`](ASSETS.md).
 
@@ -137,8 +138,9 @@ Crédits :
 - **Open-Meteo, CC BY 4.0**
 - **Copernicus Climate Change Service (C3S) ERA5, DOI 10.24381/cds.adbb2d47** (libellé de licence et d’attribution comme dans [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md))
 - **NOAA GFS — aucun aval de la NOAA n’est impliqué**
+- **Ciel : Kloofendal Overcast (Pure Sky), Greg Zaal, Poly Haven, CC0.**
 
-La question de savoir si des données Open-Meteo intégrées dans cette participation au hackathon comptent comme un usage non commercial est encore en attente, comme indiqué dans [`docs/PLAN.md`](docs/PLAN.md) (6 déc. 2026). Jusqu’à la réponse, l’application conserve les fichiers intégrés et les crédits ci-dessus.
+Le panneau de crédits à l’écran viendra plus tard (PICO-42). La question de savoir si des données Open-Meteo intégrées dans cette participation au hackathon comptent comme un usage non commercial est encore en attente, comme indiqué dans [`docs/PLAN.md`](docs/PLAN.md) (6 déc. 2026). Jusqu’à la réponse, l’application conserve les fichiers intégrés et les crédits ci-dessus.
 
 Licences des composants : [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES) et [`ASSETS.md`](ASSETS.md).
 
