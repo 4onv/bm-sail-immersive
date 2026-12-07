@@ -57,7 +57,10 @@ class ParsePerfTests(unittest.TestCase):
         rows = {row["metric"]: row["result"] for row in payload["rows"]}
         # 300 + 150 frames over 5 + 5 s. The second line's avg_fps=999 is not reused.
         self.assertEqual(rows["avg_fps"], "45.000")
-        self.assertEqual(rows["p95_frame_ms"], "n/a")
+        # Window p95 values are 20 and 40. The session figure is their maximum.
+        self.assertEqual(rows["p95_frame_ms"], "40.000")
+        p95_row = next(row for row in payload["rows"] if row["metric"] == "p95_frame_ms")
+        self.assertIn("upper bound", p95_row["notes"])
         self.assertEqual(rows["max_frame_ms"], "48.000")
         self.assertEqual(rows["draw_calls"], "n/a")
         self.assertEqual(rows["triangles"], "n/a")
@@ -67,7 +70,7 @@ class ParsePerfTests(unittest.TestCase):
         self.assertNotIn("emulator measurement.", md.split("Budget", 1)[0])
         by_check = {row["check"]: row["result"] for row in payload["budget"]}
         self.assertEqual(by_check["avg_fps_ge_30"], "PASS")
-        self.assertEqual(by_check["p95_frame_ms_lt_50"], "n/a")
+        self.assertEqual(by_check["p95_frame_ms_lt_50"], "PASS")
         self.assertEqual(by_check["duration_covers_2min"], "FAIL")
         self.assertEqual(by_check["anr"], "n/a")
         self.assertEqual(by_check["crash_buffer"], "n/a")
@@ -81,6 +84,8 @@ class ParsePerfTests(unittest.TestCase):
         rows = {row["metric"]: row["result"] for row in payload["rows"]}
         self.assertEqual(rows["avg_fps"], "30.000")
         self.assertEqual(rows["p95_frame_ms"], "49.000")
+        p95_row = next(row for row in payload["rows"] if row["metric"] == "p95_frame_ms")
+        self.assertIn("upper bound", p95_row["notes"])
         self.assertEqual(rows["max_frame_ms"], "40.000")
         self.assertEqual(rows["duration_s"], "120.000")
         by_check = {row["check"]: row["result"] for row in payload["budget"]}
@@ -94,6 +99,44 @@ class ParsePerfTests(unittest.TestCase):
         checks = {row["check"]: row["result"] for row in bad["budget"]}
         self.assertEqual(checks["avg_fps_ge_30"], "FAIL")
         self.assertEqual(checks["p95_frame_ms_lt_50"], "FAIL")
+
+    def test_session_p95_upper_bound_pass_undecidable_and_fail(self) -> None:
+        def row_and_decision(text: str) -> tuple[dict[str, str], str]:
+            payload = PARSE.build(text, "device.log")
+            row = next(item for item in payload["rows"] if item["metric"] == "p95_frame_ms")
+            decision = next(item["result"] for item in payload["budget"] if item["check"] == "p95_frame_ms_lt_50")
+            return row, decision
+
+        # PASS: both windows are under 50 ms, so the max is too.
+        passed, decision = row_and_decision(
+            _line(p95_frame_ms="20.000") + "\n" + _line(p95_frame_ms="49.000") + "\n"
+        )
+        self.assertEqual(passed["result"], "49.000")
+        self.assertIn("upper bound", passed["notes"])
+        self.assertEqual(decision, "PASS")
+
+        # Undecidable: the bound is 60 ms, and one window is under 50 ms.
+        mixed, decision = row_and_decision(
+            _line(p95_frame_ms="40.000") + "\n" + _line(p95_frame_ms="60.000") + "\n"
+        )
+        self.assertEqual(mixed["result"], "60.000")
+        self.assertIn("upper bound", mixed["notes"])
+        self.assertEqual(decision, "n/a")
+
+        # FAIL: every window p95 is at least 50 ms.
+        failed, decision = row_and_decision(
+            _line(p95_frame_ms="50.000") + "\n" + _line(p95_frame_ms="75.000") + "\n"
+        )
+        self.assertEqual(failed["result"], "75.000")
+        self.assertIn("upper bound", failed["notes"])
+        self.assertEqual(decision, "FAIL")
+
+        # A missing window p95 is not treated as 0, and the bound stays n/a.
+        missing, decision = row_and_decision(
+            _line(p95_frame_ms="10.000") + "\n" + _line(p95_frame_ms="n/a") + "\n"
+        )
+        self.assertEqual(missing["result"], "n/a")
+        self.assertEqual(decision, "n/a")
 
     def test_missing_token_is_na_not_zero(self) -> None:
         text = "bmsail-perf: window_s=5.000 frames=n/a avg_fps=12.000 p95_frame_ms=n/a max_frame_ms=n/a draw_calls=n/a primitives=n/a static_memory_bytes=n/a xr_active=n/a refresh_hz=n/a\n"
@@ -136,6 +179,9 @@ class ParsePerfTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Synthetic fixture. Not a measurement.", result.stdout)
             self.assertIn("| Average fps | 45.000 |", result.stdout)
+            self.assertIn("| 95p frame time upper bound (ms) | 40.000 |", result.stdout)
+            self.assertIn("upper bound:", result.stdout)
+            self.assertIn("| p95_frame_ms_lt_50 | PASS |", result.stdout)
             self.assertIn("| anr | n/a |", result.stdout)
             self.assertIn("| crash_buffer | n/a |", result.stdout)
             saved = json.loads(out.read_text(encoding="utf-8"))

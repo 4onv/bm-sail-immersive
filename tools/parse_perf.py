@@ -11,6 +11,12 @@ over 2 minutes (120 s). They are targets, not measurements. The full RULES
 log does not record them. No draw-call or triangle target is stated in
 docs/PLAN.md, so those budget rows are n/a.
 
+The p95 row is an upper bound: the maximum of the per-window p95_frame_ms
+values, when every window has one. The session nearest-rank p95 is at most
+that maximum. p95_frame_ms_lt_50 is PASS when the bound is under 50 ms,
+FAIL when every window p95 is at least 50 ms, and n/a when the log does
+not decide it.
+
 A file whose name contains "synthetic_" is a fixture. The report says so
 and is not a measurement.
 
@@ -108,6 +114,56 @@ def _fmt_int(value: float | None) -> str:
     return str(int(value))
 
 
+def _session_p95(samples: list[dict[str, str]]) -> tuple[float | None, str, str, str]:
+    """Upper bound of the session nearest-rank p95, plus the budget decision.
+
+    Each window p95 is a nearest rank, so at least 95% of that window's frames
+    are at or under it. The maximum of those values is therefore at or above
+    the session nearest-rank p95, when every window has a numeric p95.
+
+    The budget is PASS when that bound is under 50 ms. It is FAIL when every
+    window p95 is at least 50 ms: that is a lower bound, so the session p95
+    is also at least 50 ms. Any other log is undecidable.
+    """
+    if not samples:
+        note = "no bmsail-perf line"
+        return None, note, NA, note
+    values: list[float] = []
+    for sample in samples:
+        one = as_float(sample.get("p95_frame_ms", NA))
+        if one is None or one < 0.0:
+            note = (
+                "upper bound unavailable: at least one window has no numeric "
+                "p95_frame_ms, so the maximum is not an upper bound of the session p95"
+            )
+            return None, note, NA, note + ". p95 < 50 ms is undecidable"
+        values.append(one)
+    bound = max(values)
+    row_note = (
+        "upper bound: maximum of the per-window p95_frame_ms values. "
+        "The session nearest-rank p95 is at most this value"
+    )
+    if bound < P95_FRAME_MS_LIMIT:
+        decision_note = (
+            row_note
+            + ". The bound is under 50 ms, so the session p95 is under 50 ms"
+        )
+        return bound, row_note, "PASS", decision_note
+    if min(values) >= P95_FRAME_MS_LIMIT:
+        decision_note = (
+            "every per-window p95_frame_ms is at least 50 ms, so the session "
+            "nearest-rank p95 is at least 50 ms. The reported figure is still an "
+            "upper bound (the maximum of those window values)"
+        )
+        return bound, row_note, "FAIL", decision_note
+    decision_note = (
+        row_note
+        + ". The bound is not under 50 ms, and at least one window p95 is under "
+        "50 ms, so p95 < 50 ms is undecidable"
+    )
+    return bound, row_note, NA, decision_note
+
+
 def summarize(samples: list[dict[str, str]]) -> dict[str, str | None]:
     windows = _column(samples, "window_s", lambda v: v > 0.0)
     frames = _column(samples, "frames", lambda v: v >= 0.0 and v == math.trunc(v))
@@ -119,17 +175,7 @@ def summarize(samples: list[dict[str, str]]) -> dict[str, str | None]:
     avg_fps = None
     if duration is not None and frame_count is not None and duration > 0.0:
         avg_fps = frame_count / duration
-    p95 = None
-    p95_note = "per-window p95 values are not a session p95"
-    if len(samples) == 1:
-        one = as_float(samples[0].get("p95_frame_ms", NA))
-        if one is not None and one >= 0.0:
-            p95 = one
-            p95_note = "the single window's p95_frame_ms"
-        else:
-            p95_note = "the only window has no p95_frame_ms"
-    elif len(samples) == 0:
-        p95_note = "no bmsail-perf line"
+    p95, p95_note, p95_budget, p95_budget_note = _session_p95(samples)
     max_ms = max(maxima) if maxima is not None else None
     draw_calls = max(draws) if draws is not None else None
     primitives = max(prims) if prims is not None else None
@@ -137,6 +183,8 @@ def summarize(samples: list[dict[str, str]]) -> dict[str, str | None]:
         "avg_fps": avg_fps,
         "p95_frame_ms": p95,
         "p95_note": p95_note,
+        "p95_budget": p95_budget,
+        "p95_budget_note": p95_budget_note,
         "max_frame_ms": max_ms,
         "draw_calls": draw_calls,
         "primitives": primitives,
@@ -162,13 +210,7 @@ def budget(summary: dict) -> list[dict[str, str]]:
         avg_result = "FAIL"
     else:
         avg_result = "PASS"
-    p95 = summary["p95_frame_ms"]
-    if p95 is None:
-        p95_result = NA
-    elif p95 < P95_FRAME_MS_LIMIT:
-        p95_result = "PASS"
-    else:
-        p95_result = "FAIL"
+    p95_result = summary["p95_budget"]
     duration = summary["duration_s"]
     if duration is None:
         dur_result = NA
@@ -178,7 +220,7 @@ def budget(summary: dict) -> list[dict[str, str]]:
         dur_result = "FAIL"
     return [
         _budget_row("avg_fps_ge_30", avg_result, plan),
-        _budget_row("p95_frame_ms_lt_50", p95_result, summary["p95_note"] + ". " + plan),
+        _budget_row("p95_frame_ms_lt_50", p95_result, summary["p95_budget_note"] + ". " + plan),
         _budget_row(
             "duration_covers_2min",
             dur_result,
@@ -269,7 +311,7 @@ def render_markdown(payload: dict, with_budget: bool) -> str:
     lines.append("| --- | --- | --- |")
     labels = {
         "avg_fps": "Average fps",
-        "p95_frame_ms": "95p frame time (ms)",
+        "p95_frame_ms": "95p frame time upper bound (ms)",
         "max_frame_ms": "Max frame time (ms)",
         "draw_calls": "Draw calls",
         "triangles": "Triangles",
