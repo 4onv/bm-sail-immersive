@@ -1,14 +1,25 @@
-# CI for the PICO immersive-sailing spike: brand guard, Godot headless self-test, secret scan.
+# CI for the PICO immersive-sailing spike: brand guard, data guard, Godot
+# headless self-test, licence guard, secret scan.
 name: spike-ci
 
 on:
   push:
   pull_request:
 
+concurrency:
+  group: spike-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   brand-and-selftest:
     runs-on: ubuntu-latest
+    outputs:
+      started_epoch: ${{ steps.clock.outputs.epoch }}
+      ended_epoch: ${{ steps.endclock.outputs.epoch }}
     steps:
+      - name: Record job start
+        id: clock
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           # The data-guard unit test compares arrays with `git show f44b175:<file>`.
@@ -16,39 +27,346 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Start summary table
+        run: |
+          {
+            echo "### brand-and-selftest"
+            echo "| Check | Status | Duration (s) |"
+            echo "| --- | --- | --- |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Mark brand guard start
+        run: date +%s > "$RUNNER_TEMP/t-brand"
       - name: Brand guard (repo tree)
+        id: brand
         run: python3 tools/brand_guard.py
+      - name: Mark data guard start
+        run: date +%s > "$RUNNER_TEMP/t-data"
       - name: Data provenance guard
+        id: data_guard
         run: python3 tools/data_guard.py
+      - name: Mark unit test start
+        run: date +%s > "$RUNNER_TEMP/t-unit"
       - name: Python unit tests
+        id: pytests
         run: python3 -m unittest discover -s tools/tests
+      - name: Mark unit test end
+        run: date +%s > "$RUNNER_TEMP/t-unit-end"
+      - name: Record repo checks
+        if: always()
+        run: |
+          set -euo pipefail
+          row() {
+            name="$1"
+            outcome="$2"
+            startf="$3"
+            endf="$4"
+            case "$outcome" in
+              success) status=PASS ;;
+              *) status=FAIL ;;
+            esac
+            if [ -f "$startf" ] && [ -f "$endf" ]; then
+              start=$(cat "$startf")
+              end=$(cat "$endf")
+              dur=$((end - start))
+              if [ "$dur" -lt 0 ]; then dur=0; fi
+            elif [ -f "$startf" ]; then
+              start=$(cat "$startf")
+              dur=$(( $(date +%s) - start ))
+              if [ "$dur" -lt 0 ]; then dur=0; fi
+            else
+              dur=0
+            fi
+            echo "| ${name} | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          row "Brand guard (repo tree)" "${{ steps.brand.outcome }}" "$RUNNER_TEMP/t-brand" "$RUNNER_TEMP/t-data"
+          row "Data provenance guard" "${{ steps.data_guard.outcome }}" "$RUNNER_TEMP/t-data" "$RUNNER_TEMP/t-unit"
+          row "Python unit tests" "${{ steps.pytests.outcome }}" "$RUNNER_TEMP/t-unit" "$RUNNER_TEMP/t-unit-end"
+      - name: Cache Godot editor zip and import cache
+        id: godot_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            godot/.godot
+            /tmp/godot.zip
+          key: godot-4.7.2-${{ hashFiles('godot/project.godot', 'godot/**/*.gd', 'godot/**/*.tscn', 'godot/**/*.gdshader') }}
       - name: Install Godot 4.7.2 (official Linux build)
         run: |
           set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Install Godot 4.7.2 | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          if [ ! -f /tmp/godot.zip ]; then
           curl -sL -o /tmp/godot.zip \
             https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          fi
           echo "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65  /tmp/godot.zip" | sha512sum -c
           mkdir -p "$HOME/godot"
           unzip -qo /tmp/godot.zip -d "$HOME/godot"
           echo "$HOME/godot" >> "$GITHUB_PATH"
+          status=PASS
+      - name: Godot import
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Godot import | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          GODOT=$(ls "$HOME/godot"/Godot_v4.7.2-stable_linux.x86_64)
+          # First import may crash on exit (an upcoming plugin does this on a
+          # cold import). The second import must succeed.
+          "$GODOT" --headless --path godot --import || true
+          "$GODOT" --headless --path godot --import
+          status=PASS
       - name: Godot headless self-test
         run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Godot headless self-test | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
           GODOT=$(ls "$HOME/godot"/Godot_v4.7.2-stable_linux.x86_64)
-          # fresh checkout has no .godot cache: import once so class_name scripts resolve
-          "$GODOT" --headless --path godot --import || true
           "$GODOT" --headless --path godot --script tests/selftest.gd
+          status=PASS
+      - name: Record job end
+        id: endclock
+        if: always()
+        run: |
+          echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+          if [ "${{ steps.godot_cache.outputs.cache-hit }}" = "true" ]; then
+            echo "Godot import cache: HIT" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Godot import cache: MISS" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
   gitleaks:
     runs-on: ubuntu-latest
+    outputs:
+      started_epoch: ${{ steps.clock.outputs.epoch }}
+      ended_epoch: ${{ steps.endclock.outputs.epoch }}
     steps:
+      - name: Record job start
+        id: clock
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - name: Start summary table
+        run: |
+          {
+            echo "### gitleaks"
+            echo "| Check | Status | Duration (s) |"
+            echo "| --- | --- | --- |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Install gitleaks 8.30.1 (official binary, checksum verified)
         run: |
           set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Install gitleaks 8.30.1 | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
           curl -sL -o /tmp/gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gl.tgz" | sha256sum -c
           tar -xzf /tmp/gl.tgz -C /tmp gitleaks
+          status=PASS
+      - name: Mark gitleaks scan start
+        run: date +%s > "$RUNNER_TEMP/t-gitleaks"
       - name: Scan full history for secrets
+        id: gitleaks_scan
         run: /tmp/gitleaks git --no-banner --redact .
+      - name: Record gitleaks scan
+        if: always()
+        run: |
+          set -euo pipefail
+          start=$(cat "$RUNNER_TEMP/t-gitleaks")
+          end=$(date +%s)
+          dur=$((end - start))
+          if [ "$dur" -lt 0 ]; then dur=0; fi
+          if [ "${{ steps.gitleaks_scan.outcome }}" = "success" ]; then
+            status=PASS
+          else
+            status=FAIL
+          fi
+          echo "| Scan full history for secrets | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record job end
+        id: endclock
+        if: always()
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+  licence-guard:
+    runs-on: ubuntu-latest
+    outputs:
+      started_epoch: ${{ steps.clock.outputs.epoch }}
+      ended_epoch: ${{ steps.endclock.outputs.epoch }}
+    steps:
+      - name: Record job start
+        id: clock
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Start summary table
+        run: |
+          {
+            echo "### licence-guard"
+            echo "| Check | Status | Duration (s) |"
+            echo "| --- | --- | --- |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Licence guard
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Licence guard | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          python3 tools/licence_guard.py
+          status=PASS
+      - name: Licence guard unit tests
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Licence guard unit tests | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          python3 -m unittest discover -s tools/tests -p 'test_licence_guard.py' -v
+          status=PASS
+      - name: Record job end
+        id: endclock
+        if: always()
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+  summary:
+    runs-on: ubuntu-latest
+    needs: [brand-and-selftest, gitleaks, licence-guard]
+    if: always()
+    steps:
+      - name: Write total wall time
+        env:
+          T_BRAND: ${{ needs.brand-and-selftest.outputs.started_epoch }}
+          T_GIT: ${{ needs.gitleaks.outputs.started_epoch }}
+          T_LIC: ${{ needs.licence-guard.outputs.started_epoch }}
+          E_BRAND: ${{ needs.brand-and-selftest.outputs.ended_epoch }}
+          E_GIT: ${{ needs.gitleaks.outputs.ended_epoch }}
+          E_LIC: ${{ needs.licence-guard.outputs.ended_epoch }}
+          R_BRAND: ${{ needs.brand-and-selftest.result }}
+          R_GIT: ${{ needs.gitleaks.result }}
+          R_LIC: ${{ needs.licence-guard.result }}
+        run: |
+          set -euo pipefail
+          now=$(date +%s)
+          earliest="$now"
+          for t in "$T_BRAND" "$T_GIT" "$T_LIC"; do
+            if [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -lt "$earliest" ]; then
+              earliest="$t"
+            fi
+          done
+          wall=$((now - earliest))
+          if [ "$wall" -lt 0 ]; then wall=0; fi
+          status_of() {
+            if [ "$1" = "success" ]; then
+              printf 'PASS'
+            else
+              printf 'FAIL'
+            fi
+          }
+          dur_of() {
+            local s="$1" e="$2" d
+            if [[ "$s" =~ ^[0-9]+$ && "$e" =~ ^[0-9]+$ ]]; then
+              d=$((e - s))
+              if [ "$d" -lt 0 ]; then d=0; fi
+              printf '%s' "$d"
+            else
+              printf '0'
+            fi
+          }
+          overall=PASS
+          for result in "$R_BRAND" "$R_GIT" "$R_LIC"; do
+            if [ "$result" != "success" ]; then
+              overall=FAIL
+            fi
+          done
+          echo "job epochs brand=${T_BRAND}/${E_BRAND} gitleaks=${T_GIT}/${E_GIT} licence=${T_LIC}/${E_LIC} now=${now}"
+          {
+            echo "### summary"
+            echo "| Check | Status | Duration (s) |"
+            echo "| --- | --- | --- |"
+            echo "| brand-and-selftest | $(status_of "$R_BRAND") | $(dur_of "$T_BRAND" "$E_BRAND") |"
+            echo "| gitleaks | $(status_of "$R_GIT") | $(dur_of "$T_GIT" "$E_GIT") |"
+            echo "| licence-guard | $(status_of "$R_LIC") | $(dur_of "$T_LIC" "$E_LIC") |"
+            echo "| Total wall time | ${overall} | ${wall} |"
+            echo ""
+            echo "Total wall time: ${wall} s"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
