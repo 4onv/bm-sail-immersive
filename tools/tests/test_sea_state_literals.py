@@ -31,6 +31,14 @@ class SeaStateLiteralTests(unittest.TestCase):
         self.assertIn("Sea state: data absent", text)
         self.assertIn("État de la mer : données absentes", text)
 
+    def test_period_division_is_guarded(self) -> None:
+        text = MAIN.read_text(encoding="utf-8")
+        needle = "TAU * scene_t / per"
+        self.assertIn(needle, text)
+        window = text[: text.index(needle)][-400:]
+        self.assertIn("is_finite(per)", window)
+        self.assertIn("per <= 0.0", window)
+
 
 if __name__ == "__main__":
     unittest.main()

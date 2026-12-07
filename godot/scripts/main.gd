@@ -225,15 +225,17 @@ func _process(dt: float) -> void:
 	boat.rotation.y = -deg_to_rad(_heading)
 	if not paused:
 		boat.position += fwd * _boat_speed_kn * KN_TO_MS * dt
-	# Missing height, period or direction: flat sea. No guessed swell.
+	# Unusable height, period, or direction: flat sea. No guessed swell.
+	# `per` is the only data-derived divisor in this file. It is used only when
+	# it is finite and strictly positive (a period of 0 would make the phase NaN).
 	var sea := SeaState.resolve(hs, wvper, wvdir)
-	if sea["absent"]:
+	var per: float = float(sea["per"])
+	if bool(sea["absent"]) or not is_finite(per) or per <= 0.0:
 		boat.rotation.x = 0.0
 		boat.rotation.z = 0.0
 		boat.position.y = 0.0
 	else:
-		var h: float = sea["hs"]
-		var per: float = sea["per"]
+		var h: float = float(sea["hs"])
 		var rel := deg_to_rad(float(sea["dir"]) - _heading)
 		var ph := TAU * scene_t / per
 		boat.rotation.x = sin(ph) * deg_to_rad(1.6 * h) * absf(cos(rel))
@@ -241,9 +243,20 @@ func _process(dt: float) -> void:
 		boat.position.y = sin(ph) * 0.35 * h
 
 	ocean.position = Vector3(snappedf(boat.position.x, 2.5), 0.0, snappedf(boat.position.z, 2.5))
-	ocean_mat.set_shader_parameter("hs", sea["hs"])
-	ocean_mat.set_shader_parameter("wave_dir_deg", sea["dir"])
-	ocean_mat.set_shader_parameter("wave_period", sea["per"])
+	# Shader uniforms must stay finite. A negative period is left as baked:
+	# amplitude is zero whenever the sea is absent, so it does not draw a swell.
+	var draw_hs := float(sea["hs"])
+	var draw_per := float(sea["per"])
+	var draw_dir := float(sea["dir"])
+	if not is_finite(draw_hs) or draw_hs < 0.0:
+		draw_hs = 0.0
+	if not is_finite(draw_per):
+		draw_per = 0.0
+	if not is_finite(draw_dir):
+		draw_dir = 0.0
+	ocean_mat.set_shader_parameter("hs", draw_hs)
+	ocean_mat.set_shader_parameter("wave_dir_deg", draw_dir)
+	ocean_mat.set_shader_parameter("wave_period", draw_per)
 	ocean_mat.set_shader_parameter("travel_time", scene_t)
 
 	_fill_audio(tws)
