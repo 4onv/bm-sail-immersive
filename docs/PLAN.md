@@ -67,3 +67,26 @@ Proposed settings when that go is recorded: `Berry-Mappemonde/bm-sail-immersive`
 4. Changing the date changes the mode, the label and the values; no invented figures (`n/a` when the provider is silent). Headless self-test must PASS, including gust ≥ wind when both are present.
 5. **Brand guard:** `python3 tools/brand_guard.py` (and the Godot self-test, which calls it) scans the whole tree, and later the unpacked APK, for builder/charter brand names and fails on any hit. Must stay PASS.
 6. **S5 gate:** repo creation or first push happens only after the recorded S4 table and Clément’s logged go (see PICO-S5).
+
+## Loop plan (task list PICO-00 … PICO-59)
+
+Added 6 Dec 2026, 23:5x Toronto. The dev loop for this repository uses a dedicated task list. The full working copy (RULES, PLAN, LOOP-STATE) lives with the association; this section is the public summary. The spike tasks S0–S5 above map to PICO-0x (tooling), PICO-11 (S2 emulator run), PICO-2x/3x (S3 visual and date picker), PICO-13 (S4 engine decision) and the S5 gate.
+
+**Deadline:** submission period ends 1 Feb 2027, 12:00 pm Pacific (3:00 pm Toronto) — [Official Rules §1](https://pico-space-program.devpost.com/rules). Repository and APK must stay unchanged from submission until the Winner Announcement.
+
+**Workflow:** feature branches `pico/<task>-<slug>` → pull request into `main`; CI green; independent test and review before merge; no tag, release or Devpost submission without the owner's explicit approval.
+
+| Wave | Tasks | Content |
+|---|---|---|
+| 0 | PICO-00 … 04 | CI hardening, repo and docs skeleton, data provenance guard, Android export with debug APK in CI, signed release pipeline |
+| 1 | PICO-10 … 13 | OpenXR boot, first official-emulator run, performance instrumentation, engine decision record (S4 table) |
+| 2 | PICO-20 … 27 | Cockpit scene, home-made hull and interior, water shader (MIT), CC0 sky and textures, sail and wake, audio, visual review in the emulator |
+| 3 | PICO-30 … 34 | Baked data pipeline, past/future date picker with labelled modes (reanalysis replay, GFS forecast, climatology), provider-terms tracker, climatology, data audit |
+| 4 | PICO-40 … 47 | Polar-based physics (labelled estimate), controls, EN/FR HUD with credits, routes and stops (port diagnostics only at stops), regatta and circumnavigation game loop, onboarding |
+| 5 | PICO-50 … 59 | Performance pass, comfort and accessibility, release audits, README and judge instructions, docs-compliance note, AI-usage log, video script and emulator capture, release candidate, Devpost drafts, submission checklist |
+
+**Hard rules (summary):** no invented data (every figure cited or labelled as an estimate); baked data credited on screen (Open-Meteo CC BY 4.0, C3S ERA5 DOI 10.24381/cds.adbb2d47, NOAA GFS without endorsement); CC0, MIT or home-made assets only, licences recorded in `ASSETS.md`; no third-party brand (brand guard in CI); EN/FR UI; official PICO documentation followed and cited; emulator figures labelled as emulator figures. The Open-Meteo answer on non-commercial use is pending (email sent 6 Dec 2026).
+
+| When | Who | Decision |
+|---|---|---|
+| 6 Dec 2026, 23:5x | Clément (t727u) | Dedicated dev loop with autonomous coding on this repository. Merges into `main` of this repository only after independent test and review; tags, releases, the Devpost submission and any public message remain subject to his explicit approval. |
