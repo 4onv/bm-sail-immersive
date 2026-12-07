@@ -1,5 +1,5 @@
 # CI for the PICO immersive-sailing spike: brand guard, data guard, Godot
-# Observation marker for cancel-in-progress (cache key unchanged): 2
+# Observation marker for cancel-in-progress (cache key unchanged): 3
 # headless self-test, licence guard, secret scan.
 name: spike-ci
 
