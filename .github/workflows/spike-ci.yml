@@ -308,6 +308,294 @@ jobs:
         if: always()
         run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
 
+  android-debug-apk:
+    runs-on: ubuntu-latest
+    outputs:
+      started_epoch: ${{ steps.clock.outputs.epoch }}
+      ended_epoch: ${{ steps.endclock.outputs.epoch }}
+    steps:
+      - name: Record job start
+        id: clock
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - name: Start summary table
+        run: |
+          {
+            echo "### android-debug-apk"
+            echo "| Check | Status | Duration (s) |"
+            echo "| --- | --- | --- |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Cache Android SDK
+        id: android_sdk_cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/android-sdk
+          key: android-sdk-cmdline-17093898-bt-36.1.0-platform-36-ndk-29.0.14206865-cmake-3.10.2.4988404
+      - name: Install Android command-line tools and SDK
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Android SDK | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          ANDROID_HOME="${RUNNER_TEMP}/android-sdk"
+          echo "ANDROID_HOME=${ANDROID_HOME}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME}" >> "$GITHUB_ENV"
+          if [ ! -x "${ANDROID_HOME}/build-tools/36.1.0/aapt" ]; then
+            # Package list and SHA-1: https://dl.google.com/android/repository/repository2-1.xml
+            # (commandlinetools-linux-17093898_latest.zip, read 2026-12-07).
+            curl -fsSL -o /tmp/commandlinetools.zip \
+              https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
+            echo "c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3  /tmp/commandlinetools.zip" | sha256sum -c
+            rm -rf /tmp/cmdline-extract
+            mkdir -p /tmp/cmdline-extract "${ANDROID_HOME}/cmdline-tools"
+            unzip -q /tmp/commandlinetools.zip -d /tmp/cmdline-extract
+            rm -rf "${ANDROID_HOME}/cmdline-tools/latest"
+            mv /tmp/cmdline-extract/cmdline-tools "${ANDROID_HOME}/cmdline-tools/latest"
+            SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+            # Accept the SDK licences. timeout so a stuck prompt cannot hang the job.
+            printf '%s\n' y y y y y y y y | timeout 180 "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --licenses || true
+            "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" \
+              "platforms;android-36" \
+              "build-tools;36.1.0" \
+              "platform-tools" \
+              "ndk;29.0.14206865" \
+              "cmake;3.10.2.4988404"
+          fi
+          test -x "${ANDROID_HOME}/build-tools/36.1.0/aapt"
+          test -x "${ANDROID_HOME}/build-tools/36.1.0/apksigner"
+          status=PASS
+      - name: Cache Godot editor zip and export templates
+        id: godot_bins_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot-editor.zip
+            /tmp/godot-templates.tpz
+          key: godot-4.7.2-stable-linux-editor-and-export-templates-v1
+      - name: Install Godot 4.7.2 editor and export templates
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Godot 4.7.2 editor and export templates | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          if [ ! -f /tmp/godot-editor.zip ]; then
+            curl -fsSL -o /tmp/godot-editor.zip \
+              https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          fi
+          echo "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65  /tmp/godot-editor.zip" | sha512sum -c
+          mkdir -p "$HOME/godot"
+          unzip -qo /tmp/godot-editor.zip -d "$HOME/godot"
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+          if [ ! -f /tmp/godot-templates.tpz ]; then
+            curl -fsSL -o /tmp/godot-templates.tpz \
+              https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          fi
+          # SHA-512 from https://github.com/godotengine/godot/releases/download/4.7.2-stable/SHA512-SUMS.txt
+          echo "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079  /tmp/godot-templates.tpz" | sha512sum -c
+          rm -rf /tmp/godot-templates
+          mkdir -p /tmp/godot-templates
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          DEST="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$DEST"
+          if [ -d /tmp/godot-templates/templates ]; then
+            cp -a /tmp/godot-templates/templates/. "$DEST/"
+          else
+            cp -a /tmp/godot-templates/. "$DEST/"
+          fi
+          test -f "$DEST/android_source.zip"
+          status=PASS
+      - name: Create ephemeral debug keystore
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Ephemeral debug keystore | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          # Standard Android debug alias and passwords. The file stays in
+          # RUNNER_TEMP and is not uploaded.
+          keytool -genkeypair \
+            -keystore "${RUNNER_TEMP}/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug, O=Android, C=US"
+          test -f "${RUNNER_TEMP}/debug.keystore"
+          status=PASS
+      - name: Import the project twice
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Godot import (twice) | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          GODOT=$(ls "$HOME/godot"/Godot_v4.7.2-stable_linux.x86_64)
+          # First cold import with the vendor plugin can crash on exit
+          # (signal 11). The second import must succeed.
+          "$GODOT" --headless --path godot --import || true
+          "$GODOT" --headless --path godot --import
+          status=PASS
+      - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Export Android PICO (debug) | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          GODOT=$(ls "$HOME/godot"/Godot_v4.7.2-stable_linux.x86_64)
+          mkdir -p "$GITHUB_WORKSPACE/build"
+          "$GODOT" --headless --path godot \
+            --install-android-build-template \
+            --export-debug "Android PICO (debug)" \
+            "$GITHUB_WORKSPACE/build/bm-sail-immersive-debug.apk"
+          test -s "$GITHUB_WORKSPACE/build/bm-sail-immersive-debug.apk"
+          status=PASS
+      - name: Record SHA-256, badging, and apksigner output
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| SHA-256, badging, apksigner | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          APK="$GITHUB_WORKSPACE/build/bm-sail-immersive-debug.apk"
+          sha256sum "$APK" | tee "$GITHUB_WORKSPACE/build/bm-sail-immersive-debug.apk.sha256"
+          "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$APK" | tee "$GITHUB_WORKSPACE/build/badging.txt"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs "$APK" | tee "$GITHUB_WORKSPACE/build/apksigner.txt"
+          bytes=$(wc -c < "$APK" | tr -d ' ')
+          hash=$(awk '{print $1}' "$GITHUB_WORKSPACE/build/bm-sail-immersive-debug.apk.sha256")
+          {
+            echo ""
+            echo "APK size: ${bytes} bytes"
+            echo "SHA-256: ${hash}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          status=PASS
+      - name: Brand guard on the unpacked APK
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Brand guard (unpacked APK) | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          unpack="${RUNNER_TEMP}/apk-unpacked"
+          rm -rf "$unpack"
+          mkdir -p "$unpack"
+          unzip -q "$GITHUB_WORKSPACE/build/bm-sail-immersive-debug.apk" -d "$unpack"
+          python3 tools/brand_guard.py "$unpack"
+          status=PASS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bm-sail-immersive-debug-apk
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            build/bm-sail-immersive-debug.apk
+            build/bm-sail-immersive-debug.apk.sha256
+            build/badging.txt
+            build/apksigner.txt
+      - name: Record job end
+        id: endclock
+        if: always()
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
   summary:
     runs-on: ubuntu-latest
     needs: [brand-and-selftest, gitleaks, licence-guard]

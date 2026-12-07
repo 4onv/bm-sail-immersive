@@ -1,5 +1,9 @@
 godot/.godot/
 godot/data/*.import
+# Export output (debug APK, checksum, badging). Not source.
+build/
+# Gradle project installed at export time from the Godot export templates.
+godot/android/
 *.apk
 *.keystore
 .env
