@@ -147,3 +147,12 @@ Pages opened for the performance probe in `godot/scripts/perf_probe.gd` and for 
 | https://docs.godotengine.org/en/4.7/tutorials/platform/android/android_plugin.html | 2026-12-07 | The page says to check `adb logcat` when Godot crashes on load. It does not name a tag. The tag used below is from the 4.7.2 source, not from this page. |
 | https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_android.html | 2026-12-07 | `adb` is `platform-tools/adb` inside the Android SDK path. The capture command uses that `adb`. |
 | https://github.com/godotengine/godot/blob/4.7.2-stable/platform/android/os_android.cpp | 2026-12-07 | `AndroidLogger::logv` calls `__android_log_vprint` with the tag `godot`, and `OS_Android` installs that logger. `print()` on Android is captured with `adb logcat -s godot`. |
+
+## PICO-08 reads (2026-12-07)
+
+Pages opened to pack the estimated polar text file and the licence notice. The debug APK from spike-ci run 47769506973 (commit `08dba78`, `include_filter=""`) was listed with `unzip -l`. `assets/data/` contained the five `.json` files and did not contain `cruising-cat-46-estimate.txt` or `LICENSES.txt`. Commit `26b56e7` does not change `godot/export_presets.cfg` or `godot/data/`.
+
+| URL | date read (UTC) | what we applied |
+|---|---|---|
+| https://docs.godotengine.org/en/4.7/tutorials/export/exporting_projects.html | 2026-12-07 | "Export all resources in the project" exports resources. Below that list, the first filter packs non-resource files such as `.txt`, `.json`, and `.csv`. Applied `include_filter="data/*.txt"` in `godot/export_presets.cfg`. The `.json` files were already in the APK, so no json or csv pattern was added. The same page documents `godot --export-pack` for a PCK; the CI job lists `assets/data/` from the debug APK with `unzip -l` and `tools/apk_data_guard.py`. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/editor/export/editor_export_platform.cpp | 2026-12-07 | `_export_find_resources` skips a file whose type is `TextFile`. `_edit_filter_list` then adds paths that match `include_filter`, against `res://…` and against the path without that prefix. That is why an empty include filter dropped the two `.txt` files and kept the `.json` files. |

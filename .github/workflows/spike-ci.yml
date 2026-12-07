@@ -525,6 +525,30 @@ jobs:
             "$GITHUB_WORKSPACE/build/bm-sail-immersive-debug.apk"
           test -s "$GITHUB_WORKSPACE/build/bm-sail-immersive-debug.apk"
           status=PASS
+      - name: Data files in the debug APK
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          status=FAIL
+          finish() {
+            code=$?
+            end=$(date +%s)
+            dur=$((end - start))
+            echo "| Data files in the debug APK | ${status} | ${dur} |" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = "PASS" ]; then
+              exit 0
+            fi
+            if [ "$code" -eq 0 ]; then
+              code=1
+            fi
+            exit "$code"
+          }
+          trap finish EXIT
+          APK="$GITHUB_WORKSPACE/build/bm-sail-immersive-debug.apk"
+          echo "APK members under assets/data/:"
+          unzip -l "$APK" | grep 'assets/data/' || true
+          python3 tools/apk_data_guard.py --apk "$APK"
+          status=PASS
       - name: Licence guard on the debug APK
         run: |
           set -euo pipefail
