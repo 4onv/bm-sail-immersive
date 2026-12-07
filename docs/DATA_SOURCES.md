@@ -47,4 +47,63 @@ not a new observation. A missing provider gust stays `null` / `n/a`.
 | `mode` | Weather: unchanged (`reanalysis`, `analysis`, `forecast`, `climatology`). Leg: `route`. Polar: `estimate`. |
 | `coverage` | Taken only from values already in the file. Weather: along-track `nm` of the first and last sample, plus the first and last `t`, or for climatology the `h` index range and `departure_date_utc` (no absolute sample time is stored). Leg: min/max of `nm`, `lat` and `lon` on `points`. Polar: min/max of `anchors[].twa`. The TWS grid is not in the JSON, so that part is `n/a`. |
 
-A numeric field is accepted when its key ends with `_kn`, `_nm`, `_deg`, `_utc`, `_hpa`, `_km`, `_mm`, `_ft`, `_kg`, `_m` or `_s`, when that key (or a longer dotted path such as `grid_cells.wind`) is in the file's `units` map, or when the key is on the guard's count allow-list (`api_calls`, `h`). A `units` value of `unitless` marks a dimensionless factor (`anchors[].a`). Booleans and JSON `null` are not measurements. Lat/lon and Open-Meteo grid-cell coordinates are decimal degrees. Wind speeds and gusts, including `wind_gusts_10m_provider`, are knots (`wind_speed_unit=kn`). Wave and swell heights are metres, periods are seconds, and directions are `deg (from)`, matching the units map the baker already wrote.
+A numeric field is accepted when its key ends with `_kn`, `_nm`, `_deg`, `_utc`, `_hpa`, `_km`, `_mm`, `_ft`, `_kg`, `_m` or `_s`, when that key (or a longer dotted path such as `grid_cells.wind`) is in the file's `units` map, or when the key is on the guard's count allow-list (`api_calls`, `h`). A `units` value of `unitless` marks a dimensionless factor (`anchors[].a`). Booleans and JSON `null` are not measurements. Lat/lon and Open-Meteo grid-cell coordinates are decimal degrees. Wind speeds and gusts, including `wind_gusts_10m_provider`, are knots (`wind_speed_unit=kn`). Wave and swell heights are metres, periods are seconds, and directions are `deg (from)`, matching the units map the baker already wrote. `provenance.requests[].http_status` is declared as `http status code`. Ocean-current units are not hard-coded: a schema v2 bake copies `hourly_units` from the currents response when that response actually contains the variable (see below).
+
+## Layout v2 (PICO-30)
+
+A new bake is schema `bm-sail-weather/2` at `data/baked/<leg-id>/weather-<mode>-<YYYY-MM-DD>.json`. `<leg-id>` is the leg filename stem, so `data/leg-larochelle-60nm.json` writes under `data/baked/leg-larochelle-60nm/`. `--leg` accepts any `data/leg-*.json`.
+
+The four files already at `data/baked/weather-*.json` stay schema `bm-sail-weather/1` and stay byte-identical to commit `15e45eb` (same bytes in `godot/data/`). They are not re-baked here. `tools/sync_godot_data.sh` still copies those flat files, and also copies `data/baked/<leg-id>/weather-*.json` to `godot/data/<leg-id>/` when that directory exists. `WeatherStore` lists both layouts and loads schema `/1` and `/2`. Scene labels are unchanged:
+
+| `mode` | `label_fr` | `label_en` |
+|---|---|---|
+| `reanalysis` | Rejeu du passé · réanalyse ERA5 (vent) + ERA5-Ocean (vagues) | Past replay · ERA5 reanalysis (wind) + ERA5-Ocean (waves) |
+| `analysis` | Rejeu récent · runs GFS archivés | Recent replay · archived GFS runs |
+| `forecast` | Prévision GFS (≤ 16 j) · vagues : meilleur modèle | GFS forecast (≤ 16 d) · waves: best-match model |
+| `climatology` | CLIMATOLOGIE (médiane ERA5, 10 ans) · PAS une prévision | CLIMATOLOGY (ERA5 median, 10 years) · NOT a forecast |
+
+`--depart` and `--replay` contact Open-Meteo. They were not run for PICO-30. The commercial-use answer is still pending, so this change ships no new download. The live re-bake and the live replay check are PICO-30b. `--offline-report` only hashes the legacy files, replays the on-disk fixture, and checks the size budget. It does not open a socket.
+
+## Provenance block
+
+Schema v2 adds `provenance` next to the five guard keys (`source`, `licence`, `retrieved_at`, `mode`, `coverage`), which stay top-level and non-empty.
+
+| Field | Source |
+|---|---|
+| `provenance.requests[].endpoint` | API origin and path that was called |
+| `provenance.requests[].query` | Full query string, keys sorted, exactly as sent |
+| `provenance.requests[].requested_at` | UTC time of that attempt |
+| `provenance.requests[].http_status` | HTTP status of that response |
+| `provenance.requests[].sha256` | SHA-256 of the raw response body |
+| `provenance.requests[].models_returned` | `model` / `models` strings on that JSON object, or `null` when the body has none |
+| `provenance.models_returned` | Those names, in order, de-duplicated, or `null` when no body carried one |
+| `provenance.baker_git_sha` | `git rev-parse HEAD` when it is a 40-character hex SHA, otherwise `null` |
+
+The OpenAPI response object for the Marine API has no model-name property. A requested `models=` value stays in the query string. It is not copied into `models_returned`. Every retry that received an HTTP response is listed. A non-200 currents call is listed and does not invent a value.
+
+## Replay
+
+`python3 tools/bake_weather.py --replay FILE` re-fetches each `provenance.requests` entry at `endpoint + "?" + query` and prints `MATCH` or `DIFFER` for the raw-body SHA-256. It never writes the file. Archive and reanalysis bodies are expected to match. A forecast body may change between runs; `DIFFER` is a report, not a repair. A schema v1 file has no request list, so replay prints `REPLAY SKIP no provenance.requests` and does not call the network.
+
+The live replay of the shipped files is PICO-30b. The offline tests compare hashes against `tools/tests/fixtures/open-meteo-recorded-body.json`, a test double shaped like an Open-Meteo object, not a live capture and not shipped weather.
+
+## Size budget
+
+256 KB means 262144 bytes of compact JSON. That cap is a planner decision for PICO-30. The baker exits before writing when the file would be larger, and the message says to lower `--hours` or `--points`.
+
+## Variables in schema v2
+
+| Variable | Request | When the number is missing |
+|---|---|---|
+| `wind_speed_10m`, `wind_direction_10m`, `wind_gusts_10m` | same endpoints and `wind_speed_unit=kn` as before | `null` / HUD `n/a`; gust floor unchanged (`wind_gusts_10m_provider` keeps the provider value) |
+| `wave_height`, `wave_direction`, `wave_period` | same marine models as before | `null` |
+| `swell_wave_height`, `swell_wave_direction`, `swell_wave_period` | requested with the wave call; the split is kept only when the provider sends it | `null` (ERA5-Ocean does not split swell) |
+| `ocean_current_velocity`, `ocean_current_direction` | separate Marine call, `models=meteofrance_currents`, same `wind_speed_unit=kn` | `null` |
+
+Ocean current is documented on the Marine Weather API (read 2026-12-07; cited in `docs/DOCS-COMPLIANCE.md`). Velocity is `km/h` (`mph`, `m/s`, `knots` via `wind_speed_unit`; OpenAPI default `kmh`, enum includes `kn`). Direction is degrees **towards** the flow, not the "from" convention used for wind and waves. The currents model in the OpenAPI enum is `meteofrance_currents`. The data-source table on that page lists MeteoFrance SMOC currents as global, hourly, 10-day forecast length, available from January 2022. ERA5-Ocean on the same table is a wave reanalysis, not a current product.
+
+The baker therefore does not fold currents into the ERA5 climatology median, and it does not add the current variables onto the `era5_ocean` or `ncep_gfswave025` wave request. A separate call is used for `reanalysis`, `analysis`, and `forecast`. If that call is not HTTP 200, or the hourly object omits the variable, or an hour is JSON `null`, the baked hour is `null`. A numeric value is stored unchanged, and its unit is the `hourly_units` string from that same response (`°` is labelled `deg (towards)`). There is no conversion. SMOC is named in `source` / `attribution` only when at least one current value is a number. This PR did not call the API, so it does not claim that SMOC returns a value for the La Rochelle cell.
+
+## Run log
+
+A bake, a replay, or `--offline-report` writes `tools/bake-logs/bake-log-<UTC>.txt` (or `--log PATH`): the command, duration, `api_calls`, and hashes. The log committed with PICO-30 is the offline report (`live_open_meteo_calls 0`). The tester copies it to `evidence/PICO-30/`.

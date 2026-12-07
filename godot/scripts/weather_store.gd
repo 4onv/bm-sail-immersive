@@ -3,23 +3,36 @@ extends RefCounted
 ## Loads a baked weather file (tools/bake_weather.py) and answers
 ## "wind / sea at nautical-mile X, hour H of the window". Never invents:
 ## a missing value comes back as NAN and the HUD prints "n/a".
+## Schema bm-sail-weather/1 (flat res://data/weather-*.json) and
+## bm-sail-weather/2 (res://data/<leg-id>/weather-*.json) both load.
 
 var data: Dictionary = {}
 var path: String = ""
 
 ## Five provenance keys required on every baked file (tools/data_guard.py).
 const PROVENANCE_KEYS: Array[String] = ["source", "licence", "retrieved_at", "mode", "coverage"]
+const SCHEMAS: Array[String] = ["bm-sail-weather/1", "bm-sail-weather/2"]
 
 static func list_baked(dir_path: String = "res://data") -> Array[String]:
 	var out: Array[String] = []
+	_collect_weather(dir_path, out, 0)
+	out.sort()
+	return out
+
+static func _collect_weather(dir_path: String, out: Array[String], depth: int) -> void:
 	var d := DirAccess.open(dir_path)
 	if d == null:
-		return out
+		return
 	for f in d.get_files():
 		if f.begins_with("weather-") and f.ends_with(".json"):
 			out.append(dir_path.path_join(f))
-	out.sort()
-	return out
+	# v2 layout is one directory under res://data: <leg-id>/weather-*.json
+	if depth >= 1:
+		return
+	for sub in d.get_directories():
+		if sub.begins_with("."):
+			continue
+		_collect_weather(dir_path.path_join(sub), out, depth + 1)
 
 static func provenance_error(doc: Dictionary) -> String:
 	for k in PROVENANCE_KEYS:
@@ -45,6 +58,10 @@ func load_file(p: String) -> bool:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return false
 	data = parsed
+	var schema := str(data.get("schema", ""))
+	if not SCHEMAS.has(schema):
+		push_error("schema: unsupported " + schema + " in " + p)
+		return false
 	var why := provenance_error(data)
 	if why != "":
 		push_error("provenance: " + why + " in " + p)
