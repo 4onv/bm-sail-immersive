@@ -223,18 +223,25 @@ func _process(dt: float) -> void:
 	boat.rotation.y = -deg_to_rad(_heading)
 	if not paused:
 		boat.position += fwd * _boat_speed_kn * KN_TO_MS * dt
-	var h := 0.0 if is_nan(hs) else hs
-	var per := 7.0 if is_nan(wvper) else wvper
-	var rel := 0.0 if is_nan(wvdir) else deg_to_rad(wvdir - _heading)
-	var ph := TAU * scene_t / per
-	boat.rotation.x = sin(ph) * deg_to_rad(1.6 * h) * absf(cos(rel))
-	boat.rotation.z = sin(ph + 1.2) * deg_to_rad(1.8 * h) * absf(sin(rel))
-	boat.position.y = sin(ph) * 0.35 * h
+	# Missing height, period or direction: flat sea. No guessed swell.
+	var sea := SeaState.resolve(hs, wvper, wvdir)
+	if sea["absent"]:
+		boat.rotation.x = 0.0
+		boat.rotation.z = 0.0
+		boat.position.y = 0.0
+	else:
+		var h: float = sea["hs"]
+		var per: float = sea["per"]
+		var rel := deg_to_rad(float(sea["dir"]) - _heading)
+		var ph := TAU * scene_t / per
+		boat.rotation.x = sin(ph) * deg_to_rad(1.6 * h) * absf(cos(rel))
+		boat.rotation.z = sin(ph + 1.2) * deg_to_rad(1.8 * h) * absf(sin(rel))
+		boat.position.y = sin(ph) * 0.35 * h
 
 	ocean.position = Vector3(snappedf(boat.position.x, 2.5), 0.0, snappedf(boat.position.z, 2.5))
-	ocean_mat.set_shader_parameter("hs", h)
-	ocean_mat.set_shader_parameter("wave_dir_deg", 270.0 if is_nan(wvdir) else wvdir)
-	ocean_mat.set_shader_parameter("wave_period", per)
+	ocean_mat.set_shader_parameter("hs", sea["hs"])
+	ocean_mat.set_shader_parameter("wave_dir_deg", sea["dir"])
+	ocean_mat.set_shader_parameter("wave_period", sea["per"])
 	ocean_mat.set_shader_parameter("travel_time", scene_t)
 
 	_fill_audio(tws)
@@ -248,7 +255,7 @@ func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, 
 	var lines: PackedStringArray = []
 	lines.append(("Départ : %s  ·  t+%02d h %02d" if fr else "Departure: %s  ·  t+%02d h %02d") % [store.departure_date(), int(sim_s / 3600.0), int(fmod(sim_s, 3600.0) / 60.0)])
 	lines.append(("Vent %s kn (rafales %s) de %s°" if fr else "Wind %s kn (gusts %s) from %s°") % [_fmt(tws), _fmt(gust), _fmt(wdir, 0)])
-	lines.append(("Mer Hs %s m, période %s s, de %s°" if fr else "Sea Hs %s m, period %s s, from %s°") % [_fmt(hs, 2), _fmt(wvper), _fmt(wvdir, 0)])
+	lines.append(SeaState.hud_line(lang, hs, wvper, wvdir))
 	lines.append(("Vitesse (polaire ESTIMÉE) %s kn  ·  %.1f / %.0f nm" if fr else "Speed (ESTIMATED polar) %s kn  ·  %.1f / %.0f nm") % [_fmt(_boat_speed_kn), progress_nm, float(leg["length_nm"])])
 	lines.append("Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS")
 	lines.append("[←/→ date · L FR/EN]" if not fr else "[←/→ date · L FR/EN]")
