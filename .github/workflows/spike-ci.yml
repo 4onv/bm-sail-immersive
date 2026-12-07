@@ -373,16 +373,7 @@ jobs:
             mv /tmp/cmdline-extract/cmdline-tools "${ANDROID_HOME}/cmdline-tools/latest"
             SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
             # Accept the SDK licences. timeout so a stuck prompt cannot hang the job.
-            timeout 180 "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --licenses <<'EOF' || true
-y
-y
-y
-y
-y
-y
-y
-y
-EOF
+            printf '%s\n' y y y y y y y y | timeout 180 "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --licenses || true
             "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" \
               "platforms;android-36" \
               "build-tools;36.1.0" \
