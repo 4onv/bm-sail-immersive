@@ -26,6 +26,7 @@ func _init() -> void:
 	_ok = _provenance_ok(_read_json("res://data/leg-larochelle-60nm.json"), "leg-larochelle-60nm.json") and _ok
 	_ok = _sea_state() and _ok
 	_ok = _xr_fallback() and _ok
+	_ok = _perf_probe() and _ok
 	# SceneTree._init runs before the root is inside the tree, so a child
 	# added here never gets _ready. The cockpit check waits until it is.
 	call_deferred("_finish")
@@ -231,12 +232,119 @@ func _xr_fallback() -> bool:
 	for line in boot.logged_lines:
 		if line == "bmsail-xr: fallback desktop":
 			saw = true
-	var good: bool = (not started) and bool(boot.fell_back) and saw
+	var active := str(boot.xr_active_text())
+	var hz := str(boot.refresh_hz_text())
+	var good: bool = (not started) and bool(boot.fell_back) and saw and active == "no" and hz == "n/a"
 	if good:
 		print("xr fallback OK")
 	else:
-		print("FAIL xr fallback started=", started, " fell_back=", boot.fell_back, " lines=", boot.logged_lines)
+		print("FAIL xr fallback started=", started, " fell_back=", boot.fell_back, " active=", active, " hz=", hz, " lines=", boot.logged_lines)
 	return good
+
+## Short window. The printed line is a format check, not a device measurement.
+func _perf_probe() -> bool:
+	var probe = load("res://scripts/perf_probe.gd").new()
+	probe.name = "PerfProbe"
+	probe.window_s = 1000.0
+	root.add_child(probe)
+	var deltas: Array[float] = [0.020, 0.016, 0.018, 0.030, 0.017]
+	for d in deltas:
+		probe.note_frame(d)
+	if probe.logged_lines.size() != 0:
+		print("FAIL perf emitted before the window")
+		return false
+	probe.window_s = 0.0
+	OS.delay_msec(20)
+	probe.note_frame(0.016)
+	probe.window_s = 1000.0
+	if probe.logged_lines.size() != 1:
+		print("FAIL perf line count ", probe.logged_lines.size())
+		return false
+	var line: String = probe.logged_lines[0]
+	var fed: Array[float] = [0.020, 0.016, 0.018, 0.030, 0.017, 0.016]
+	var good := _perf_line_ok(line, fed, probe.last_elapsed_s)
+	if DisplayServer.get_name() != "headless":
+		print("FAIL perf display server ", DisplayServer.get_name())
+		good = false
+	if Engine.get_frames_drawn() != 0:
+		print("FAIL perf frames_drawn ", Engine.get_frames_drawn())
+		good = false
+	if probe.get_node_or_null("PerfOverlay") != null:
+		print("FAIL perf overlay created without a camera")
+		good = false
+	if good:
+		print("perf line OK")
+	return good
+
+func _perf_line_ok(line: String, deltas: Array[float], elapsed: float) -> bool:
+	if not line.begins_with("bmsail-perf: "):
+		print("FAIL perf prefix ", line)
+		return false
+	var got := {}
+	for tok in line.substr("bmsail-perf: ".length()).split(" ", false):
+		var eq := tok.find("=")
+		if eq <= 0:
+			print("FAIL perf token ", tok)
+			return false
+		got[tok.substr(0, eq)] = tok.substr(eq + 1)
+	for key in ["window_s", "frames", "avg_fps", "avg_frame_ms", "p95_frame_ms", "max_frame_ms", "draw_calls", "primitives", "static_memory_bytes", "xr_active", "refresh_hz"]:
+		if not got.has(key):
+			print("FAIL perf missing ", key)
+			return false
+	if str(got["frames"]) != str(deltas.size()):
+		print("FAIL perf frames ", got["frames"])
+		return false
+	var sum_ms := 0.0
+	var peak_ms := -1.0
+	var sorted := PackedFloat64Array()
+	for d in deltas:
+		var ms := float(d) * 1000.0
+		sum_ms += ms
+		if ms > peak_ms:
+			peak_ms = ms
+		sorted.append(float(d))
+	sorted.sort()
+	var n := sorted.size()
+	var rank := int(ceil(0.95 * float(n)))
+	rank = clampi(rank, 1, n)
+	var expect_p95 := float(sorted[rank - 1]) * 1000.0
+	var expect_avg := sum_ms / float(n)
+	if not is_equal_approx(float(got["avg_frame_ms"]), expect_avg):
+		print("FAIL perf avg_frame_ms ", got["avg_frame_ms"], " expected ", expect_avg)
+		return false
+	if not is_equal_approx(float(got["p95_frame_ms"]), expect_p95):
+		print("FAIL perf p95 ", got["p95_frame_ms"], " expected ", expect_p95)
+		return false
+	if not is_equal_approx(float(got["max_frame_ms"]), peak_ms):
+		print("FAIL perf max ", got["max_frame_ms"], " expected ", peak_ms)
+		return false
+	if elapsed <= 0.0 or not is_finite(elapsed):
+		print("FAIL perf elapsed ", elapsed)
+		return false
+	if absf(float(got["avg_fps"]) - (float(n) / elapsed)) > 0.0005:
+		print("FAIL perf avg_fps ", got["avg_fps"], " elapsed ", elapsed)
+		return false
+	if absf(float(got["window_s"]) - elapsed) > 0.0005:
+		print("FAIL perf window_s ", got["window_s"], " elapsed ", elapsed)
+		return false
+	if str(got["draw_calls"]) != "n/a" or str(got["primitives"]) != "n/a":
+		print("FAIL perf counters ", got["draw_calls"], " ", got["primitives"])
+		return false
+	if str(got["xr_active"]) != "n/a" or str(got["refresh_hz"]) != "n/a":
+		print("FAIL perf xr ", got["xr_active"], " ", got["refresh_hz"])
+		return false
+	var mem := str(got["static_memory_bytes"])
+	if mem == "0" or mem == "0.000":
+		print("FAIL perf memory zero")
+		return false
+	if mem != "n/a" and int(mem) <= 0:
+		print("FAIL perf memory ", mem)
+		return false
+	var src := FileAccess.get_file_as_string("res://scripts/perf_probe.gd")
+	if src.contains("get_frames_per_second"):
+		print("FAIL perf uses get_frames_per_second")
+		return false
+	return true
 
 func _brand_guard() -> bool:
 	# Canonical scan is tools/brand_guard.py (whole repo + optional APK).

@@ -31,9 +31,9 @@ func start() -> bool:
 	var initialized := false
 	if found != null:
 		interface_name = "OpenXR"
-		var ready := found.is_initialized() or found.initialize()
+		var init_ok := found.is_initialized() or found.initialize()
 		xr_interface = found as OpenXRInterface
-		initialized = ready and xr_interface != null
+		initialized = init_ok and xr_interface != null
 	_log("interface=%s initialize=%s" % [interface_name, "true" if initialized else "false"])
 	if not initialized:
 		_log("runtime=n/a")
@@ -58,6 +58,22 @@ func start() -> bool:
 	_log("refresh_rate=%s" % _hz(xr_interface.get_display_refresh_rate()))
 	_log("reference_space=%s" % _reference_space_label())
 	return true
+
+## yes / no / n/a for the performance line. n/a until start() has run.
+func xr_active_text() -> String:
+	if fell_back:
+		return "no"
+	if xr_interface == null:
+		return "n/a"
+	if not xr_interface.is_initialized():
+		return "no"
+	return "yes"
+
+## Display refresh rate, or n/a when the interface is absent or the rate is not positive.
+func refresh_hz_text() -> String:
+	if xr_interface == null:
+		return "n/a"
+	return _hz(xr_interface.get_display_refresh_rate())
 
 func _on_session_begun() -> void:
 	_log("session_begun")
