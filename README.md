@@ -37,7 +37,7 @@ godot --headless --path godot --script tests/selftest.gd
 
 ### Build the debug APK
 
-The export preset `Android PICO (debug)` builds a debug APK. The `spike-ci` workflow runs that export and uploads the artifact `bm-sail-immersive-debug-apk` (the APK, its SHA-256, `aapt` badging, and `apksigner` output) for 14 days.
+The export preset `Android PICO (debug)` builds a debug APK. The `spike-ci` workflow runs that export and uploads the artifact `bm-sail-immersive-debug-apk` (the APK, its SHA-256, `aapt` badging, and `apksigner` output) for 7 days. The workflow file requests `retention-days: 14`; the repository retention limit keeps the artifact 7 days (artifact created 2026-12-07T06:26:10Z, expires 2026-12-14T06:23:42Z). This task does not edit the workflow.
 
 Gradle is on because the Godot OpenXR Vendors installation notes require a Gradle build for an Android plugin. The package name is `org.berrymappemonde.bmsail`. The app label is `BM Sail Immersive`. The ABI is arm64-v8a only. No keystore is stored in git. The CI job creates a debug keystore for that run and does not upload it.
 
@@ -45,7 +45,7 @@ Gradle is on because the Godot OpenXR Vendors installation notes require a Gradl
 godot --headless --path godot --export-debug "Android PICO (debug)" build/bm-sail-immersive-debug.apk
 ```
 
-Without an OpenXR runtime the scene stays on the desktop cockpit camera, so the headless self-test does not need a headset.
+Without an OpenXR runtime the scene stays on the desktop cockpit camera, so the headless self-test does not need a headset. Session startup is `godot/scripts/xr_boot.gd`, a child of the main scene (not an autoload). It logs `bmsail-xr:` lines: interface name, `initialize()` result, runtime name, refresh rate, and the reference space in use, then one line per signal `session_begun`, `session_visible`, `session_focussed`, `session_stopping`, and `pose_recentered`. The reference space is Local (seated). The helm origin stays at the existing design position `(0, 1.25, 3.6)`; 1.25 m is that design value, not a measurement. No runtime logs `bmsail-xr: fallback desktop`.
 
 ### Data and credits
 
@@ -114,7 +114,7 @@ godot --headless --path godot --script tests/selftest.gd
 
 ### Compiler l'APK de débogage
 
-Le préréglage d'export `Android PICO (debug)` produit un APK de débogage. Le workflow `spike-ci` lance cet export et dépose l'artefact `bm-sail-immersive-debug-apk` (l'APK, son SHA-256, le badging `aapt` et la sortie `apksigner`) pendant 14 jours.
+Le préréglage d'export `Android PICO (debug)` produit un APK de débogage. Le workflow `spike-ci` lance cet export et dépose l'artefact `bm-sail-immersive-debug-apk` (l'APK, son SHA-256, le badging `aapt` et la sortie `apksigner`) pendant 7 jours. Le fichier du workflow demande `retention-days: 14` ; la limite de rétention du dépôt conserve l'artefact 7 jours (artefact créé le 2026-12-07T06:26:10Z, expiration 2026-12-14T06:23:42Z). Cette tâche ne modifie pas le workflow.
 
 Gradle est activé parce que les notes d'installation du plugin Godot OpenXR Vendors exigent un build Gradle pour un plugin Android. Le nom de paquet est `org.berrymappemonde.bmsail`. Le libellé de l'application est `BM Sail Immersive`. L'ABI est arm64-v8a seulement. Aucun keystore n'est stocké dans git. Le job CI crée un keystore de débogage pour cette exécution et ne le téléverse pas.
 
@@ -122,7 +122,7 @@ Gradle est activé parce que les notes d'installation du plugin Godot OpenXR Ven
 godot --headless --path godot --export-debug "Android PICO (debug)" build/bm-sail-immersive-debug.apk
 ```
 
-Sans runtime OpenXR, la scène reste sur la caméra de cockpit de bureau : l'autotest headless n'a pas besoin d'un casque.
+Sans runtime OpenXR, la scène reste sur la caméra de cockpit de bureau : l'autotest headless n'a pas besoin d'un casque. Le démarrage de session est `godot/scripts/xr_boot.gd`, un enfant de la scène principale (pas un autoload). Il écrit des lignes `bmsail-xr:` : nom d'interface, résultat de `initialize()`, nom du runtime, taux de rafraîchissement, et espace de référence réellement utilisé, puis une ligne par signal `session_begun`, `session_visible`, `session_focussed`, `session_stopping` et `pose_recentered`. L'espace de référence est Local (assis). L'origine de la barre reste à la position de conception existante `(0, 1.25, 3.6)` ; 1,25 m est cette valeur de conception, pas une mesure. Sans runtime, la ligne est `bmsail-xr: fallback desktop`.
 
 ### Données et crédits
 

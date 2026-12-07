@@ -24,6 +24,7 @@ func _init() -> void:
 		ok = _gusts_ok(s, f.get_file()) and ok
 	ok = _provenance_ok(_read_json("res://data/leg-larochelle-60nm.json"), "leg-larochelle-60nm.json") and ok
 	ok = _sea_state() and ok
+	ok = _xr_fallback() and ok
 	print("SELFTEST ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)
 
@@ -213,6 +214,22 @@ func _gusts_ok(store: WeatherStore, label: String) -> bool:
 	if ok:
 		print("gusts OK in ", label)
 	return ok
+
+func _xr_fallback() -> bool:
+	# No headset runtime: xr_boot.gd must take the desktop path and log the line.
+	var boot = load("res://scripts/xr_boot.gd").new()
+	root.add_child(boot)
+	var started: bool = boot.start()
+	var saw := false
+	for line in boot.logged_lines:
+		if line == "bmsail-xr: fallback desktop":
+			saw = true
+	var good: bool = (not started) and bool(boot.fell_back) and saw
+	if good:
+		print("xr fallback OK")
+	else:
+		print("FAIL xr fallback started=", started, " fell_back=", boot.fell_back, " lines=", boot.logged_lines)
+	return good
 
 func _brand_guard() -> bool:
 	# Canonical scan is tools/brand_guard.py (whole repo + optional APK).

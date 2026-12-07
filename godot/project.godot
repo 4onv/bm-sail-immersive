@@ -19,13 +19,26 @@ vrs/mode=0
 ; (Godot 4.7 Rendering > Textures > VRAM Compression).
 textures/vram_compression/import_etc2_astc=true
 
-; OpenXR is on for the Android PICO export. main.gd keeps the cockpit
-; camera when no OpenXR runtime is present, so desktop and the headless
-; self-test still run without a headset.
+; OpenXR is on for the Android PICO export. godot/scripts/xr_boot.gd
+; keeps the cockpit camera when no OpenXR runtime is present, so desktop
+; and the headless self-test still run without a headset.
 ; startup_alert stays off: Godot 4.7.2 shows a blocking OS alert when
 ; OpenXR init fails and this flag is true (the engine default). That alert
 ; waits on xmessage and stops the headless self-test. The warning still prints.
+; reference_space 0 = Local ("Local,Stage,Local Floor" in Godot 4.7.2).
+; OpenXR Settings: Local is the seated head origin for a cockpit. The helm
+; XROrigin3D stays at its existing design position. 1.25 m is that design
+; value, not a measurement. Do not call center_on_hmd for Local.
+; environment_blend_mode 0 = Opaque. Alpha is the passthrough blend.
+; hand_tracking and eye_gaze_interaction stay false (controller actions only).
+; Godot 4.7.2 already defaults both to false; set them so the PICO export
+; plugin does not add those manifest entries.
 [xr]
 openxr/enabled=true
 openxr/startup_alert=false
+openxr/reference_space=0
+openxr/environment_blend_mode=0
+openxr/default_action_map="res://openxr_action_map.tres"
+openxr/extensions/hand_tracking=false
+openxr/extensions/eye_gaze_interaction=false
 shaders/enabled=true
