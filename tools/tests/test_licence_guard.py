@@ -2,20 +2,32 @@
 """Licence guard: a listed file passes; an unlisted file and a personal-use row fail."""
 from __future__ import annotations
 
-import subprocess, sys, tempfile, textwrap, unittest
+import subprocess, sys, tempfile, textwrap, unittest, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GUARD = ROOT / "tools" / "licence_guard.py"
 
 
-def _run(root: Path) -> subprocess.CompletedProcess[str]:
+def _run(root: Path, extra: list[str] | None = None) -> subprocess.CompletedProcess[str]:
+    command = [sys.executable, str(GUARD), "--root", str(root)]
+    if extra:
+        command.extend(extra)
     return subprocess.run(
-        [sys.executable, str(GUARD), "--root", str(root)],
+        command,
         check=False,
         capture_output=True,
         text=True,
     )
+
+
+def _fixture_apk(path: Path) -> None:
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("lib/arm64-v8a/libpresent.so", b"present")
+        archive.writestr("lib/arm64-v8a/libmissing.so", b"missing")
+        archive.writestr("META-INF/com.example_example.version", b"1.2.3\n")
+        archive.writestr("META-INF/nested/ignored.version", b"9\n")
+        archive.writestr("assets/note.txt", b"not a component")
 
 
 def _write(root: Path, rel: str, text: str = "x\n") -> None:
@@ -143,6 +155,52 @@ class LicenceGuardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("licence-guard PASS", result.stdout)
         self.assertIn("0 files", result.stdout)
+
+    def test_apk_missing_entry_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apk = root / "fixture.apk"
+            _fixture_apk(apk)
+            _write(
+                root,
+                "THIRD_PARTY_LICENSES",
+                "apk: `lib/arm64-v8a/libpresent.so`\n",
+            )
+            result = _run(root, ["--apk", str(apk)])
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("licence-guard apk FAIL", result.stdout)
+        self.assertIn(
+            "lib/arm64-v8a/libmissing.so: not listed in THIRD_PARTY_LICENSES",
+            result.stdout,
+        )
+        self.assertIn(
+            "META-INF/com.example_example.version: not listed in THIRD_PARTY_LICENSES",
+            result.stdout,
+        )
+        self.assertNotIn("libpresent.so: not listed", result.stdout)
+        self.assertNotIn("ignored.version", result.stdout)
+        self.assertNotIn("assets/note.txt", result.stdout)
+
+    def test_apk_listed_entries_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apk = root / "fixture.apk"
+            _fixture_apk(apk)
+            _write(
+                root,
+                "THIRD_PARTY_LICENSES",
+                "\n".join(
+                    [
+                        "lib/arm64-v8a/libpresent.so",
+                        "lib/arm64-v8a/libmissing.so",
+                        "META-INF/com.example_example.version",
+                    ]
+                )
+                + "\n",
+            )
+            result = _run(root, ["--apk", str(apk)])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("licence-guard apk PASS (3 components)", result.stdout)
 
 
 if __name__ == "__main__":

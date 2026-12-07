@@ -17,10 +17,13 @@ fails, as does any other non-CC0 third-party licence. "free for personal
 use" is never accepted, even if the same cell also says CC0. Missing asset
 folders are not an error: the run PASSes with "0 files". Exit 1 prints one
 line per offending file.
+
+Optional --apk also fails when a lib/ native library (*.so) or a top-level
+META-INF/*.version member has no verbatim path in THIRD_PARTY_LICENSES.
 """
 from __future__ import annotations
 
-import argparse, re, sys
+import argparse, re, sys, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -190,7 +193,7 @@ def asset_files(root: Path) -> list[Path]:
     return found
 
 
-def evaluate(root: Path) -> tuple[int, list[str]]:
+def evaluate_assets(root: Path) -> tuple[int, list[str]]:
     files = asset_files(root)
     if not files:
         return 0, ["licence-guard PASS (0 files)"]
@@ -209,11 +212,65 @@ def evaluate(root: Path) -> tuple[int, list[str]]:
     return 0, ["licence-guard PASS (%d files)" % len(files)]
 
 
+def apk_members(apk: Path) -> list[str]:
+    """Native libraries and top-level META-INF version files inside an APK."""
+    found: list[str] = []
+    with zipfile.ZipFile(apk) as archive:
+        for name in archive.namelist():
+            if name.endswith("/"):
+                continue
+            native = name.startswith("lib/") and name.endswith(".so")
+            version = (
+                name.startswith("META-INF/")
+                and name.count("/") == 1
+                and name.endswith(".version")
+            )
+            if native or version:
+                found.append(name)
+    found.sort()
+    return found
+
+
+def evaluate_apk(root: Path, apk: Path) -> tuple[int, list[str]]:
+    if not apk.is_file():
+        return 1, ["licence-guard apk FAIL: APK not found: %s" % apk]
+    try:
+        members = apk_members(apk)
+    except zipfile.BadZipFile:
+        return 1, ["licence-guard apk FAIL: not a zip: %s" % apk]
+    notice_path = root / "THIRD_PARTY_LICENSES"
+    notice = ""
+    if notice_path.is_file():
+        notice = notice_path.read_text(encoding="utf-8")
+    missing = [name for name in members if name not in notice]
+    if missing:
+        lines = ["licence-guard apk FAIL (%d component(s)):" % len(missing)]
+        lines.extend("%s: not listed in THIRD_PARTY_LICENSES" % name for name in missing)
+        return 1, lines
+    return 0, ["licence-guard apk PASS (%d components)" % len(members)]
+
+
+def evaluate(root: Path, apk: Path | None = None) -> tuple[int, list[str]]:
+    code, lines = evaluate_assets(root)
+    if apk is None:
+        return code, lines
+    apk_code, apk_lines = evaluate_apk(root, apk)
+    return (code or apk_code), lines + apk_lines
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Check asset licences recorded in ASSETS.md")
+    parser = argparse.ArgumentParser(
+        description="Check asset licences in ASSETS.md and, with --apk, APK components"
+    )
     parser.add_argument("--root", default=str(ROOT), help="repository root (default: this repo)")
+    parser.add_argument(
+        "--apk",
+        default=None,
+        help="debug APK; fail if a lib/*.so or META-INF/*.version member is absent from THIRD_PARTY_LICENSES",
+    )
     args = parser.parse_args(argv)
-    code, lines = evaluate(Path(args.root).resolve())
+    apk = Path(args.apk).resolve() if args.apk else None
+    code, lines = evaluate(Path(args.root).resolve(), apk)
     print("\n".join(lines))
     return code
 
