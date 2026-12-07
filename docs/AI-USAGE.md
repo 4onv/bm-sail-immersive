@@ -24,3 +24,4 @@ Humans hold the gates. Clément approves tags, releases, the Devpost submission 
 | date | task | tool/model | what it produced |
 |---|---|---|---|
 | 2026-12-07 | PICO-01 | Cursor Cloud agent, model grok-4.7 | Docs skeleton: bilingual `README.md` (simulation-only disclaimer, Godot 4.7.2 build/run, data credits, judge-instructions stub), this log, `docs/DOCS-COMPLIANCE.md` from pages read the same day, `THIRD_PARTY_LICENSES`, and cross-links in `ASSETS.md`. |
+| 2026-12-07 | PICO-02 | Cursor Cloud agent, model grok-4.7 | Data provenance guard: `tools/data_guard.py`, provenance labels on existing baked files (no measured value changed), the same keys in the generators, the unit test, CI steps, the Godot load check, and the Provenance fields section of `docs/DATA_SOURCES.md`. |

@@ -14,12 +14,32 @@ func _init() -> void:
 		ok = ok and good
 	for f in WeatherStore.list_baked():
 		var s := WeatherStore.new()
-		ok = ok and s.load_file(f)
+		var loaded := s.load_file(f)
+		if not loaded:
+			print("FAIL load ", f.get_file())
+		ok = ok and loaded
+		ok = _provenance_ok(s.data, f.get_file()) and ok
 		print(f.get_file(), " mode=", s.mode(), " forecast=", s.is_forecast(), " tws@mid=", s.at(30.0, 12.0, "wind_speed_10m"), " hs@mid=", s.at(30.0, 12.0, "wave_height"), " swell=", s.at(30.0, 12.0, "swell_wave_height"))
 		ok = ok and not s.label("fr").is_empty() and not s.label("en").is_empty()
 		ok = _gusts_ok(s, f.get_file()) and ok
+	ok = _provenance_ok(_read_json("res://data/leg-larochelle-60nm.json"), "leg-larochelle-60nm.json") and ok
 	print("SELFTEST ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)
+
+func _read_json(p: String) -> Dictionary:
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(p))
+	if typeof(parsed) != TYPE_DICTIONARY:
+		print("FAIL json ", p)
+		return {}
+	return parsed
+
+func _provenance_ok(doc: Dictionary, label: String) -> bool:
+	var why := WeatherStore.provenance_error(doc)
+	if why != "":
+		print("FAIL provenance ", label, ": ", why)
+		return false
+	print("provenance OK ", label)
+	return true
 
 func _gusts_ok(store: WeatherStore, label: String) -> bool:
 	var ok := true

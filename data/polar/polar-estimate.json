@@ -7,6 +7,15 @@
  "model": "v = a(TWA) * VMAX * (1 - exp(-TWS/S0))",
  "VMAX_kn": 10.573,
  "S0_kn": 8.592,
+ "mode": "estimate",
+ "source": "BoatNews; BoatNews, SAIL; YACHT; YACHT",
+ "licence": "Apache-2.0 (estimate computed by tools/polar_estimate.py from published figures, see docs/POLAR_SOURCES.md)",
+ "retrieved_at": "2026-12-07T04:44:39Z",
+ "coverage": "TWA 0..180 deg (anchors); TWS n/a",
+ "units": {
+  "twa": "deg",
+  "a": "unitless"
+ },
  "anchors": [
   {
    "twa": 0,

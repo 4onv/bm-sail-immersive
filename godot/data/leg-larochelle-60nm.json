@@ -4,6 +4,15 @@
  "from": "La Rochelle",
  "source": "NAVIGUIDE naviguide-simulator/public/route.geojson @81369d7 (own work, MIT/Apache-2.0)",
  "length_nm": 60.0,
+ "licence": "MIT/Apache-2.0",
+ "retrieved_at": "2026-12-07T04:44:39Z",
+ "mode": "route",
+ "coverage": "nm 0.0..60.0; lat 45.9327..46.31072; lon -2.22468..-1.167",
+ "units": {
+  "lat": "deg",
+  "lon": "deg",
+  "nm": "nm"
+ },
  "points": [
   {
    "lon": -1.167,

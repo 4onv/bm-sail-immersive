@@ -10,11 +10,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The data-guard unit test compares arrays with `git show f44b175:<file>`.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Brand guard (repo tree)
         run: python3 tools/brand_guard.py
+      - name: Data provenance guard
+        run: python3 tools/data_guard.py
+      - name: Python unit tests
+        run: python3 -m unittest discover -s tools/tests
       - name: Install Godot 4.7.2 (official Linux build)
         run: |
           set -euo pipefail
