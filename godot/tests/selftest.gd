@@ -23,8 +23,85 @@ func _init() -> void:
 		ok = ok and not s.label("fr").is_empty() and not s.label("en").is_empty()
 		ok = _gusts_ok(s, f.get_file()) and ok
 	ok = _provenance_ok(_read_json("res://data/leg-larochelle-60nm.json"), "leg-larochelle-60nm.json") and ok
+	ok = _sea_state() and ok
 	print("SELFTEST ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)
+
+func _sea_state() -> bool:
+	var ok := true
+	# (hs, per, dir) -> absent, rendered hs. The first three are incomplete.
+	var cases := [
+		[1.2, NAN, 290.0, true, 0.0],
+		[1.2, 8.0, NAN, true, 0.0],
+		[NAN, NAN, NAN, true, 0.0],
+		[1.2, 8.0, 290.0, false, 1.2],
+	]
+	for c in cases:
+		var hs := float(c[0])
+		var per := float(c[1])
+		var dir := float(c[2])
+		var r := SeaState.resolve(hs, per, dir)
+		var good := bool(r["absent"]) == bool(c[3]) and is_equal_approx(float(r["hs"]), float(c[4]))
+		if not bool(c[3]):
+			good = good and is_equal_approx(float(r["per"]), per) and is_equal_approx(float(r["dir"]), dir)
+		good = good and _not_invented(float(r["per"]), per, 7.0)
+		good = good and _not_invented(float(r["dir"]), dir, 270.0)
+		print("sea (", hs, ", ", per, ", ", dir, ") absent=", r["absent"], " hs=", r["hs"], " ", "OK" if good else "FAIL")
+		ok = ok and good
+	# 7 s / 270° are legal only when the baked sample actually contains them.
+	var from_data := SeaState.resolve(1.2, 7.0, 270.0)
+	var data_ok := not bool(from_data["absent"]) and is_equal_approx(float(from_data["hs"]), 1.2) and is_equal_approx(float(from_data["per"]), 7.0) and is_equal_approx(float(from_data["dir"]), 270.0)
+	print("sea data 7.0/270.0 passthrough ", "OK" if data_ok else "FAIL")
+	ok = ok and data_ok
+	var heights: Array[float] = [NAN, 0.0, 1.2, 3.5]
+	var periods: Array[float] = [NAN, 0.0, 4.0, 7.0, 8.0, 12.5]
+	var dirs: Array[float] = [NAN, 0.0, 90.0, 180.0, 270.0, 290.0]
+	for h in heights:
+		for p in periods:
+			for d in dirs:
+				var r2 := SeaState.resolve(h, p, d)
+				var expect_absent := is_nan(h) or is_nan(p) or is_nan(d)
+				var grid_ok := bool(r2["absent"]) == expect_absent
+				if expect_absent:
+					grid_ok = grid_ok and is_equal_approx(float(r2["hs"]), 0.0)
+				else:
+					grid_ok = grid_ok and is_equal_approx(float(r2["hs"]), h) and is_equal_approx(float(r2["per"]), p) and is_equal_approx(float(r2["dir"]), d)
+				if not is_nan(p):
+					grid_ok = grid_ok and is_equal_approx(float(r2["per"]), p)
+				grid_ok = grid_ok and _not_invented(float(r2["per"]), p, 7.0)
+				grid_ok = grid_ok and _not_invented(float(r2["dir"]), d, 270.0)
+				if not grid_ok:
+					print("FAIL sea grid ", h, " ", p, " ", d, " -> ", r2)
+					ok = false
+	if ok:
+		print("sea grid OK (no synthesized 7.0 s or 270.0 deg)")
+	var hud := [
+		["en", 1.2, NAN, 290.0, "Sea state: data absent"],
+		["fr", 1.2, NAN, 290.0, "État de la mer : données absentes"],
+		["en", 1.2, 8.0, NAN, "Sea state: data absent"],
+		["fr", 1.2, 8.0, NAN, "État de la mer : données absentes"],
+		["en", NAN, NAN, NAN, "Sea Hs n/a m, period n/a s, from n/a°"],
+		["fr", NAN, NAN, NAN, "Mer Hs n/a m, période n/a s, de n/a°"],
+		["en", 1.2, 8.0, 290.0, "Sea Hs 1.20 m, period 8.0 s, from 290°"],
+		["fr", 1.2, 8.0, 290.0, "Mer Hs 1.20 m, période 8.0 s, de 290°"],
+	]
+	for row in hud:
+		var got := SeaState.hud_line(str(row[0]), float(row[1]), float(row[2]), float(row[3]))
+		var hud_ok := got == str(row[4])
+		if not hud_ok:
+			print("FAIL hud ", row[0], " got=[", got, "]")
+		ok = ok and hud_ok
+	if ok:
+		print("sea HUD EN/FR OK")
+	return ok
+
+## `forbidden` may appear in the result only when that same number was the input.
+func _not_invented(out_v: float, in_v: float, forbidden: float) -> bool:
+	if is_nan(out_v):
+		return false
+	if not is_equal_approx(out_v, forbidden):
+		return true
+	return (not is_nan(in_v)) and is_equal_approx(in_v, forbidden)
 
 func _read_json(p: String) -> Dictionary:
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(p))
