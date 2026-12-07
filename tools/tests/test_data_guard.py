@@ -2,7 +2,7 @@
 """Provenance guard: the bad fixture fails, the repo passes, arrays stay byte-identical."""
 from __future__ import annotations
 
-import json, subprocess, sys, unittest
+import json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -128,6 +128,24 @@ class DataGuardTests(unittest.TestCase):
                 else:
                     self.assertEqual(new_doc[field], value, "%s key %s" % (rel, field))
             self.assertEqual(new_doc[key], old_doc[key], rel)
+
+    def test_nested_baked_file_is_scanned_for_a_godot_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = root / "data" / "baked" / "leg-x"
+            nested.mkdir(parents=True)
+            (nested / "weather-a.json").write_text("{}", encoding="utf-8")
+            (root / "godot" / "data").mkdir(parents=True)
+            result = subprocess.run(
+                [sys.executable, str(GUARD), "--root", str(root)],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("godot/data/leg-x/weather-a.json", result.stdout)
+        self.assertIn("missing godot/data copy", result.stdout)
 
 
 if __name__ == "__main__":

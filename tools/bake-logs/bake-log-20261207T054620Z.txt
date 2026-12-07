@@ -1,0 +1,21 @@
+utc 2026-12-07T05:46:20Z
+command python3 tools/bake_weather.py --offline-report
+mode offline-report
+live_open_meteo_calls 0
+note Open-Meteo download not run in this report. Live --depart and live --replay are PICO-30b.
+size_budget_bytes 262144
+size_budget_decision planner, 256 KB (262144 bytes) per baked file; the baker refuses to write above it
+legacy_git 15e45eb
+sha256 data/baked/weather-analysis-2026-12-03.json git=fdee0b945888daaf571e1f5aa3c68ba46feb43c48f42a2a44511e56bec137138 worktree=fdee0b945888daaf571e1f5aa3c68ba46feb43c48f42a2a44511e56bec137138 match=yes bytes=46508
+sha256 data/baked/weather-climatology-2027-05-15.json git=bef0f78b6c359cb08bd1f4c6d09566165736273d8118de7c0fa34dd8bd7354ff worktree=bef0f78b6c359cb08bd1f4c6d09566165736273d8118de7c0fa34dd8bd7354ff match=yes bytes=45207
+sha256 data/baked/weather-forecast-2026-12-10.json git=24a86d7941dd8d2a8c100c950fdd86605fb7a69182d68a71a8fa176c3e1983c4 worktree=24a86d7941dd8d2a8c100c950fdd86605fb7a69182d68a71a8fa176c3e1983c4 match=yes bytes=46830
+sha256 data/baked/weather-reanalysis-2026-07-14.json git=6c3fb47752046dfe874a95bbcb04f8d2a0bcfff67bd96495b42febe67b8e6fad worktree=6c3fb47752046dfe874a95bbcb04f8d2a0bcfff67bd96495b42febe67b8e6fad match=yes bytes=46799
+sha256 godot/data/weather-analysis-2026-12-03.json git=fdee0b945888daaf571e1f5aa3c68ba46feb43c48f42a2a44511e56bec137138 worktree=fdee0b945888daaf571e1f5aa3c68ba46feb43c48f42a2a44511e56bec137138 match=yes bytes=46508
+sha256 godot/data/weather-climatology-2027-05-15.json git=bef0f78b6c359cb08bd1f4c6d09566165736273d8118de7c0fa34dd8bd7354ff worktree=bef0f78b6c359cb08bd1f4c6d09566165736273d8118de7c0fa34dd8bd7354ff match=yes bytes=45207
+sha256 godot/data/weather-forecast-2026-12-10.json git=24a86d7941dd8d2a8c100c950fdd86605fb7a69182d68a71a8fa176c3e1983c4 worktree=24a86d7941dd8d2a8c100c950fdd86605fb7a69182d68a71a8fa176c3e1983c4 match=yes bytes=46830
+sha256 godot/data/weather-reanalysis-2026-07-14.json git=6c3fb47752046dfe874a95bbcb04f8d2a0bcfff67bd96495b42febe67b8e6fad worktree=6c3fb47752046dfe874a95bbcb04f8d2a0bcfff67bd96495b42febe67b8e6fad match=yes bytes=46799
+fixture tools/tests/fixtures/open-meteo-recorded-body.json sha256=462c7e3d24cc58f0a58eba345aae88fe5549e2c1f355bd73b2cd0eb2ae1080ec bytes=283 match=yes
+fixture_mutated match=no rewrite=no
+size_budget_check PASS baked file would be 262145 bytes, over the 262144 byte (256 KB) budget; lower --hours or --points
+duration_s 0.012
+api_calls 0

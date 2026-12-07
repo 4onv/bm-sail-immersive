@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Fail if a shipped data file lacks provenance or a unit on a numeric field.
 
-Scans data/baked/*.json, data/polar/*.json, data/leg-*.json and the copies in
-godot/data/*.json. Stdlib only. Exit 0 prints one PASS line per file. Exit 1
-lists every problem as "FAIL <file> <json-path>: <reason>".
+Scans data/baked/**/*.json (nested per-leg bakes included), data/polar/*.json,
+data/leg-*.json and the copies in godot/data/**/*.json. Stdlib only. Exit 0
+prints one PASS line per file. Exit 1 lists every problem as
+"FAIL <file> <json-path>: <reason>".
 
 Provenance (top-level, all required, all non-empty strings):
   source, licence, retrieved_at, mode, coverage
@@ -22,10 +23,12 @@ Count allow-list (not physical measurements; see docs/DATA_SOURCES.md):
   api_calls  HTTP call count incremented in tools/bake_weather.py
   h          hour index 0..n-1 from range(hours) in the climatology bake
 
-Byte check: every data/baked/*.json and data/leg-*.json must have a
-godot/data/<same name> copy with identical bytes. data/polar/*.json is scanned
-but is not copied into the Godot tree (tools/sync_godot_data.sh does not copy it).
-An extra godot/data/*.json with no source under data/ fails.
+Byte check: every data/baked/**/*.json and data/leg-*.json must have a
+godot/data/ copy at the same relative path (a flat bake stays
+godot/data/<file name>; a per-leg bake stays godot/data/<leg-id>/<file name>)
+with identical bytes. data/polar/*.json is scanned but is not copied into the
+Godot tree (tools/sync_godot_data.sh does not copy it). An extra
+godot/data/**/*.json with no source under data/ fails.
 """
 from __future__ import annotations
 
@@ -140,18 +143,23 @@ def rel_path(root: Path, path: Path) -> str:
         return path.as_posix()
 
 
+def baked_json_files(root: Path) -> list[Path]:
+    baked = root / "data" / "baked"
+    if not baked.is_dir():
+        return []
+    return sorted(p for p in baked.rglob("*.json") if p.is_file())
+
+
 def repo_json_files(root: Path) -> list[Path]:
     found: list[Path] = []
-    baked = root / "data" / "baked"
     polar = root / "data" / "polar"
     godot = root / "godot" / "data"
-    if baked.is_dir():
-        found += sorted(baked.glob("*.json"))
+    found += baked_json_files(root)
     if polar.is_dir():
         found += sorted(polar.glob("*.json"))
     found += sorted((root / "data").glob("leg-*.json"))
     if godot.is_dir():
-        found += sorted(godot.glob("*.json"))
+        found += sorted(p for p in godot.rglob("*.json") if p.is_file())
     seen: set[Path] = set()
     out: list[Path] = []
     for path in found:
@@ -176,17 +184,29 @@ def find_source(root: Path, name: str) -> Path | None:
     return None
 
 
+def godot_copy_source(root: Path, rel: Path) -> Path | None:
+    """Source file for a godot/data path. Nested files only match data/baked/<rel>."""
+    baked_hit = root / "data" / "baked" / rel
+    if baked_hit.is_file():
+        return baked_hit
+    if len(rel.parts) != 1:
+        return None
+    return find_source(root, rel.name)
+
+
 def identity_issues(root: Path) -> list[str]:
     """godot/data copies of baked weather and leg files must match byte for byte."""
     issues: list[str] = []
-    expected: list[Path] = []
     baked = root / "data" / "baked"
-    if baked.is_dir():
-        expected += sorted(p for p in baked.glob("*.json") if p.is_file())
-    expected += sorted(p for p in (root / "data").glob("leg-*.json") if p.is_file())
     godot = root / "godot" / "data"
-    for src in expected:
-        copy = godot / src.name
+    expected: list[tuple[Path, Path]] = []
+    for src in baked_json_files(root):
+        expected.append((src, godot / src.relative_to(baked)))
+    expected += [
+        (src, godot / src.name)
+        for src in sorted(p for p in (root / "data").glob("leg-*.json") if p.is_file())
+    ]
+    for src, copy in expected:
         src_label = rel_path(root, src)
         copy_label = rel_path(root, copy)
         if not copy.is_file():
@@ -194,8 +214,8 @@ def identity_issues(root: Path) -> list[str]:
         elif copy.read_bytes() != src.read_bytes():
             issues.append("FAIL %s $: not byte-identical to %s" % (copy_label, src_label))
     if godot.is_dir():
-        for copy in sorted(godot.glob("*.json")):
-            if find_source(root, copy.name) is None:
+        for copy in sorted(p for p in godot.rglob("*.json") if p.is_file()):
+            if godot_copy_source(root, copy.relative_to(godot)) is None:
                 issues.append(
                     "FAIL %s $: no source file under data/ for this copy" % rel_path(root, copy)
                 )
