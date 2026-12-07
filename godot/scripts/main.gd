@@ -79,7 +79,10 @@ func _build_world() -> void:
 	ocean.material_override = ocean_mat
 	add_child(ocean)
 
-	# Helm position ~3 m aft of centre, eye ~1.6 m above the cockpit floor.
+	# Helm seat. Y = 1.25 m is the existing design height of this origin,
+	# not a measured eye height. Local / seated OpenXR puts the tracked
+	# head on this node. The camera's local Y = 1.6 is the existing desktop
+	# offset; XRCamera3D tracking replaces it while Viewport.use_xr is true.
 	xr_origin = XROrigin3D.new()
 	xr_origin.position = Vector3(0, 1.25, 3.6)
 	boat.add_child(xr_origin)
@@ -109,15 +112,12 @@ func _build_world() -> void:
 	cam.add_child(banner)
 
 func _try_start_xr() -> void:
-	# Desktop fallback: OpenXR is enabled for the PICO export, but this scene
-	# stays on the cockpit camera when no headset runtime is available.
-	var xr := XRServer.find_interface("OpenXR")
-	if xr and (xr.is_initialized() or xr.initialize()):
-		get_viewport().use_xr = true
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-		print("XR: OpenXR initialised")
-	else:
-		print("XR: not available, desktop camera")
+	# Session lifecycle is xr_boot.gd, a child of this scene (not an autoload).
+	# No runtime: that script leaves use_xr off, so this cockpit camera stays.
+	var boot := preload("res://scripts/xr_boot.gd").new()
+	boot.name = "XRBoot"
+	add_child(boot)
+	boot.start()
 	# Controller buttons (names from the default OpenXR action map).
 	for hand in ["left_hand", "right_hand"]:
 		var c := XRController3D.new()
