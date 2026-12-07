@@ -103,13 +103,13 @@ class LicenceGuardTests(unittest.TestCase):
             allowed = _run(root)
         self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
 
-    def test_home_made_and_apache_phrases_pass(self) -> None:
+    def test_home_made_apache_passes(self) -> None:
         table = textwrap.dedent(
             """\
             | Asset | Origin | Licence |
             | --- | --- | --- |
             | `assets/listed.png` | built here | CC0 (home-made) |
-            | `godot/assets/tools/bake.py` | this repo | Apache-2.0 |
+            | `godot/assets/tools/bake.py` | home-made | Apache-2.0 (home-made) |
             """
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -119,6 +119,24 @@ class LicenceGuardTests(unittest.TestCase):
             _write(root, "ASSETS.md", table)
             result = _run(root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("licence-guard PASS", result.stdout)
+
+    def test_third_party_apache_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root, "assets/vendor.py")
+            _write(root, "ASSETS.md", _assets_md([("assets/vendor.py", "Apache-2.0 (third-party)")]))
+            result = _run(root)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("assets/vendor.py", result.stdout)
+        self.assertIn("third-party licence is not allowed", result.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root, "assets/plain.py")
+            _write(root, "ASSETS.md", _assets_md([("assets/plain.py", "Apache-2.0")]))
+            bare = _run(root)
+        self.assertEqual(bare.returncode, 1, bare.stdout + bare.stderr)
+        self.assertIn("Apache-2.0 is only allowed for a home-made asset", bare.stdout)
 
     def test_repository_tree_passes(self) -> None:
         result = _run(ROOT)

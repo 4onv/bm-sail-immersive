@@ -6,12 +6,17 @@ ASSETS.md by relative path (from the repo root) or by a folder glob on that
 row. The row's licence cell must name one of:
 
   CC0
-  home-made (also spelled homemade) or Apache-2.0
+  home-made (also spelled homemade)
+  Apache-2.0 only when that same row also marks the asset home-made
   MIT, and only when the file is code or a shader
 
-"free for personal use" is never accepted, even if the same cell also says
-CC0. Missing asset folders are not an error: the run PASSes with "0 files".
-Exit 1 prints one line per offending file.
+ASSETS.md records that mark in the licence column, as in "CC0 (home-made)"
+or "Apache-2.0 (home-made)"; "home-made" in another column of the row counts
+too. A third-party Apache-2.0 row, including "Apache-2.0 (third-party)",
+fails, as does any other non-CC0 third-party licence. "free for personal
+use" is never accepted, even if the same cell also says CC0. Missing asset
+folders are not an error: the run PASSes with "0 files". Exit 1 prints one
+line per offending file.
 """
 from __future__ import annotations
 
@@ -33,6 +38,7 @@ _DISALLOWED = re.compile(r"free\s+for\s+personal\s+use", re.IGNORECASE)
 _CC0 = re.compile(r"\bCC0\b", re.IGNORECASE)
 _HOME_MADE = re.compile(r"home[\s-]?made", re.IGNORECASE)
 _APACHE = re.compile(r"\bApache[\s-]?2(?:\.0)?\b", re.IGNORECASE)
+_THIRD_PARTY = re.compile(r"third[\s-]?party", re.IGNORECASE)
 _MIT = re.compile(r"\bMIT\b")
 _SEPARATOR = re.compile(r":?-{3,}:?")
 _TOKEN = re.compile(
@@ -106,8 +112,8 @@ def _separator(cells: list[str]) -> bool:
     return bool(useful) and all(_SEPARATOR.fullmatch(cell.replace(" ", "")) for cell in useful)
 
 
-def licence_rows(text: str) -> list[tuple[list[str], str]]:
-    rows: list[tuple[list[str], str]] = []
+def licence_rows(text: str) -> list[tuple[list[str], str, str]]:
+    rows: list[tuple[list[str], str, str]] = []
     for line in text.splitlines():
         stripped = line.strip()
         if not stripped.startswith("|"):
@@ -121,7 +127,7 @@ def licence_rows(text: str) -> list[tuple[list[str], str]]:
                 if pattern not in patterns:
                     patterns.append(pattern)
         if patterns:
-            rows.append((patterns, cells[-1]))
+            rows.append((patterns, cells[-1], " | ".join(cells)))
     return rows
 
 
@@ -130,10 +136,21 @@ def _specificity(pattern: str) -> tuple[int, int]:
     return (0 if glob else 1, len(pattern))
 
 
-def _licence_failure(cell: str, rel: str) -> str | None:
-    if _DISALLOWED.search(cell):
+def _licence_failure(cell: str, rel: str, row_text: str) -> str | None:
+    # CC0 stays allowed for a third-party file (CC0 is the permitted
+    # third-party licence). Apache-2.0 is the repo's code licence and is
+    # accepted for an asset only when the row also marks it home-made.
+    if _DISALLOWED.search(row_text):
         return "free for personal use"
-    if _CC0.search(cell) or _HOME_MADE.search(cell) or _APACHE.search(cell):
+    if _CC0.search(cell):
+        return None
+    if _THIRD_PARTY.search(row_text):
+        return "third-party licence is not allowed"
+    if _APACHE.search(cell):
+        if _HOME_MADE.search(row_text):
+            return None
+        return "Apache-2.0 is only allowed for a home-made asset"
+    if _HOME_MADE.search(cell):
         return None
     if _MIT.search(cell):
         if Path(rel).suffix.lower() in CODE_OR_SHADER:
@@ -143,18 +160,18 @@ def _licence_failure(cell: str, rel: str) -> str | None:
     return "licence not allowed (%s)" % shown
 
 
-def _offending(rel: str, rows: list[tuple[list[str], str]]) -> str | None:
-    best: tuple[tuple[int, int], str] | None = None
-    for patterns, cell in rows:
+def _offending(rel: str, rows: list[tuple[list[str], str, str]]) -> str | None:
+    best: tuple[tuple[int, int], str, str] | None = None
+    for patterns, cell, row_text in rows:
         for pattern in patterns:
             if not _matches(pattern, rel):
                 continue
             rank = _specificity(pattern)
             if best is None or rank > best[0]:
-                best = (rank, cell)
+                best = (rank, cell, row_text)
     if best is None:
         return "%s: not listed in ASSETS.md" % rel
-    reason = _licence_failure(best[1], rel)
+    reason = _licence_failure(best[1], rel, best[2])
     if reason is None:
         return None
     return "%s: %s" % (rel, reason)
@@ -178,7 +195,7 @@ def evaluate(root: Path) -> tuple[int, list[str]]:
     if not files:
         return 0, ["licence-guard PASS (0 files)"]
     assets_md = root / "ASSETS.md"
-    rows: list[tuple[list[str], str]] = []
+    rows: list[tuple[list[str], str, str]] = []
     if assets_md.is_file():
         rows = licence_rows(assets_md.read_text(encoding="utf-8"))
     offenders: list[str] = []
