@@ -5,7 +5,8 @@ extends Node3D
 ##
 ## Desktop / emulator-without-XR keys:  Left/Right = previous/next baked departure date,
 ## L = FR/EN, Space = pause, [ / ] = voyage time scale. XR: A/B = next/previous date,
-## grip = language.
+## grip = language. Debug builds: Shift+F3, or menu+select on one controller,
+## toggles the performance overlay (hidden until then). See docs/PERF.md.
 
 const KN_TO_MS := 0.514444
 const BANNER_CLIMO_COLOR := Color(1.0, 0.6, 0.1)
@@ -130,6 +131,9 @@ func _try_start_xr() -> void:
 		c.tracker = hand
 		c.button_pressed.connect(_on_xr_button)
 		xr_origin.add_child(c)
+	var probe := preload("res://scripts/perf_probe.gd").new()
+	probe.name = "PerfProbe"
+	add_child(probe)
 
 func _on_xr_button(name: String) -> void:
 	match name:

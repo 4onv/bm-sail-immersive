@@ -1,0 +1,5 @@
+# synthetic fixture — not a device measurement and not an emulator run
+12-07 00:00:00.000  1  1 I godot: bmsail-perf: window_s=5.000 frames=300 avg_fps=60.000 avg_frame_ms=16.667 p95_frame_ms=20.000 max_frame_ms=33.000 draw_calls=80 primitives=1000 static_memory_bytes=1048576 xr_active=yes refresh_hz=72
+not a perf line
+bmsail-perf: hello
+bmsail-perf: window_s=5.000 frames=150 avg_fps=999.000 avg_frame_ms=33.333 p95_frame_ms=40.000 max_frame_ms=48.000 draw_calls=n/a primitives=n/a static_memory_bytes=n/a xr_active=no refresh_hz=n/a
