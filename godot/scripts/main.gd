@@ -9,6 +9,7 @@ extends Node3D
 
 const KN_TO_MS := 0.514444
 const BANNER_CLIMO_COLOR := Color(1.0, 0.6, 0.1)
+const COCKPIT_SCENE := preload("res://scenes/cockpit.tscn")
 
 var store := WeatherStore.new()
 var polar := Polar.new()
@@ -67,6 +68,9 @@ func _build_world() -> void:
 
 	boat = Boat.new()
 	add_child(boat)
+	var cockpit := COCKPIT_SCENE.instantiate() as CockpitLayout
+	cockpit.name = "Cockpit"
+	boat.add_child(cockpit)
 
 	ocean = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -79,13 +83,15 @@ func _build_world() -> void:
 	ocean.material_override = ocean_mat
 	add_child(ocean)
 
-	# Helm seat. Y = 1.25 m is the existing design height of this origin,
-	# not a measured eye height. Local / seated OpenXR puts the tracked
-	# head on this node. The camera's local Y = 1.6 is the existing desktop
-	# offset; XRCamera3D tracking replaces it while Viewport.use_xr is true.
+	# XR origin on the cockpit anchor. Seated is the PICO-10 default.
+	# That anchor keeps the existing design height (not a measured eye height).
+	# Local / seated OpenXR puts the tracked head on this node.
+	# Standing is CockpitLayout.USE_STANDING_ORIGIN or BMSAIL_STANDING_ORIGIN=1.
+	# The UI toggle is PICO-51. The camera local Y = 1.6 is the existing
+	# desktop offset; XRCamera3D tracking replaces it while Viewport.use_xr is true.
 	xr_origin = XROrigin3D.new()
-	xr_origin.position = Vector3(0, 1.25, 3.6)
-	boat.add_child(xr_origin)
+	var origin_anchor := cockpit.get_node(cockpit.selected_origin_name()) as Node3D
+	origin_anchor.add_child(xr_origin)
 	cam = XRCamera3D.new()
 	cam.position = Vector3(0, 1.6, 0)
 	cam.far = 3000.0
