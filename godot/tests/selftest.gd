@@ -1,32 +1,39 @@
 extends SceneTree
 ## Headless self-test:  godot --headless --path godot --script tests/selftest.gd
+var _ok := true
+
 func _init() -> void:
-	var ok := true
-	ok = _brand_guard() and ok
+	_ok = _brand_guard() and _ok
 	var p := Polar.new()
-	ok = ok and p.load_csv("res://data/cruising-cat-46-estimate.txt")
+	_ok = _ok and p.load_csv("res://data/cruising-cat-46-estimate.txt")
 	var checks := {"beam 11.5": [90.0, 11.5, 7.8], "beam 14": [90.0, 14.0, 8.5], "55deg 22.5": [55.0, 22.5, 8.3], "120deg 22.5": [120.0, 22.5, 10.0]}
 	for k in checks:
 		var c: Array = checks[k]
 		var v := p.speed(c[0], c[1])
 		var good := absf(v - c[2]) < 0.35
 		print("polar ", k, " -> ", "%.2f" % v, " expected ~", c[2], " ", "OK" if good else "FAIL")
-		ok = ok and good
+		_ok = _ok and good
 	for f in WeatherStore.list_baked():
 		var s := WeatherStore.new()
 		var loaded := s.load_file(f)
 		if not loaded:
 			print("FAIL load ", f.get_file())
-		ok = ok and loaded
-		ok = _provenance_ok(s.data, f.get_file()) and ok
+		_ok = _ok and loaded
+		_ok = _provenance_ok(s.data, f.get_file()) and _ok
 		print(f.get_file(), " mode=", s.mode(), " forecast=", s.is_forecast(), " tws@mid=", s.at(30.0, 12.0, "wind_speed_10m"), " hs@mid=", s.at(30.0, 12.0, "wave_height"), " swell=", s.at(30.0, 12.0, "swell_wave_height"))
-		ok = ok and not s.label("fr").is_empty() and not s.label("en").is_empty()
-		ok = _gusts_ok(s, f.get_file()) and ok
-	ok = _provenance_ok(_read_json("res://data/leg-larochelle-60nm.json"), "leg-larochelle-60nm.json") and ok
-	ok = _sea_state() and ok
-	ok = _xr_fallback() and ok
-	print("SELFTEST ", "PASS" if ok else "FAIL")
-	quit(0 if ok else 1)
+		_ok = _ok and not s.label("fr").is_empty() and not s.label("en").is_empty()
+		_ok = _gusts_ok(s, f.get_file()) and _ok
+	_ok = _provenance_ok(_read_json("res://data/leg-larochelle-60nm.json"), "leg-larochelle-60nm.json") and _ok
+	_ok = _sea_state() and _ok
+	_ok = _xr_fallback() and _ok
+	# SceneTree._init runs before the root is inside the tree, so a child
+	# added here never gets _ready. The cockpit check waits until it is.
+	call_deferred("_finish")
+
+func _finish() -> void:
+	_ok = _cockpit() and _ok
+	print("SELFTEST ", "PASS" if _ok else "FAIL")
+	quit(0 if _ok else 1)
 
 func _sea_state() -> bool:
 	var ok := true
@@ -246,3 +253,176 @@ func _brand_guard() -> bool:
 		print("FAIL brand-guard exit ", code)
 		return false
 	return true
+
+## Cockpit scene: load time, anchors, LOA/beam box, seated frustum, generic name.
+func _cockpit() -> bool:
+	var ok := true
+	var t0 := Time.get_ticks_usec()
+	var packed := load("res://scenes/cockpit.tscn") as PackedScene
+	if packed == null:
+		print("cockpit load time n/a")
+		print("FAIL cockpit scene missing")
+		return false
+	var node := packed.instantiate()
+	root.add_child(node)
+	var dt := Time.get_ticks_usec() - t0
+	if dt < 0:
+		print("cockpit load time n/a")
+	else:
+		var sec := float(dt) / 1000000.0
+		var time_ok := sec < 5.0
+		print("cockpit load ", "%.4f" % sec, " s (limit 5 s) ", "OK" if time_ok else "FAIL")
+		ok = ok and time_ok
+	var layout := node as CockpitLayout
+	if layout == null:
+		print("FAIL cockpit script")
+		return false
+	if CockpitLayout.USE_STANDING_ORIGIN:
+		print("FAIL standing origin is the default")
+		ok = false
+	var env := OS.get_environment("BMSAIL_STANDING_ORIGIN")
+	var expect := "Origin_Standing" if (CockpitLayout.USE_STANDING_ORIGIN or env == "1") else "Origin_Seated"
+	var got_name := layout.selected_origin_name()
+	var name_ok := got_name == expect
+	print("cockpit origin ", got_name, " env=", env if env != "" else "unset", " ", "OK" if name_ok else "FAIL")
+	ok = ok and name_ok
+	for anchor_name in CockpitLayout.ANCHOR_NAMES:
+		var anchor := layout.get_node_or_null(str(anchor_name))
+		var anchor_ok := anchor != null and anchor is Marker3D
+		if not anchor_ok:
+			print("FAIL cockpit anchor ", anchor_name)
+		ok = ok and anchor_ok
+	if ok:
+		print("cockpit anchors OK")
+	var seated := layout.get_node("Origin_Seated") as Node3D
+	var seated_ok := seated.position.is_equal_approx(Vector3(0.0, CockpitLayout.SEATED_ORIGIN_Y_M, CockpitLayout.COCKPIT_STATION_Z_M))
+	seated_ok = seated_ok and is_equal_approx(CockpitLayout.SEATED_ORIGIN_Y_M, 1.25)
+	seated_ok = seated_ok and is_equal_approx(CockpitLayout.COCKPIT_STATION_Z_M, 3.6)
+	print("cockpit seated ", seated.position, " ", "OK" if seated_ok else "FAIL")
+	ok = ok and seated_ok
+	var standing := layout.get_node("Origin_Standing") as Node3D
+	var raise := standing.position.y - seated.position.y
+	var stand_ok := is_equal_approx(raise, CockpitLayout.STANDING_ABOVE_SEATED_EYE_M)
+	stand_ok = stand_ok and is_equal_approx(standing.position.x, seated.position.x)
+	stand_ok = stand_ok and is_equal_approx(standing.position.z, seated.position.z)
+	stand_ok = stand_ok and standing.position.y > seated.position.y
+	print("cockpit standing raise ", raise, " ", "OK" if stand_ok else "FAIL")
+	ok = ok and stand_ok
+	var sums_ok := is_equal_approx(CockpitLayout.SEAT_HEIGHT_M + CockpitLayout.SEATED_EYE_ABOVE_SEAT_M, CockpitLayout.SEATED_EYE_ABOVE_SOLE_M)
+	sums_ok = sums_ok and is_equal_approx(CockpitLayout.SEATED_EYE_ABOVE_SOLE_M + CockpitLayout.STANDING_ABOVE_SEATED_EYE_M, CockpitLayout.STANDING_EYE_ABOVE_SOLE_M)
+	sums_ok = sums_ok and is_equal_approx(CockpitLayout.BRIDGEDECK_TOP_M + CockpitLayout.COCKPIT_PAD_THICKNESS_M, CockpitLayout.SOLE_TOP_M)
+	print("cockpit estimate sums ", "OK" if sums_ok else "FAIL")
+	ok = ok and sums_ok
+	var port := layout.get_node("Hull_Port") as Node3D
+	var stbd := layout.get_node("Hull_Starboard") as Node3D
+	var span := absf(stbd.position.x - port.position.x) + CockpitLayout.HULL_WIDTH_M
+	var hull_ok := port.position.x < 0.0 and stbd.position.x > 0.0
+	hull_ok = hull_ok and absf(port.position.x + stbd.position.x) < 0.001
+	hull_ok = hull_ok and absf(span - BoatSpec.BEAM_M) / BoatSpec.BEAM_M <= 0.02
+	print("cockpit hull span ", span, " ", "OK" if hull_ok else "FAIL")
+	ok = ok and hull_ok
+	var box := layout.combined_mesh_aabb()
+	var dx := absf(box.size.x - BoatSpec.BEAM_M) / BoatSpec.BEAM_M
+	var dz := absf(box.size.z - BoatSpec.LOA_M) / BoatSpec.LOA_M
+	var box_ok := dx <= 0.02 and dz <= 0.02 and box.size.x > 1.0 and box.size.z > 1.0
+	print("cockpit bbox x=", box.size.x, " z=", box.size.z, " beam_err=", dx, " loa_err=", dz, " ", "OK" if box_ok else "FAIL")
+	ok = ok and box_ok
+	ok = _sail_in_frustum(layout) and ok
+	ok = _cockpit_names(layout) and ok
+	ok = _cockpit_doc() and ok
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var main_ok := main_src.find("Vector3(0, 1.6, 0)") >= 0
+	main_ok = main_ok and main_src.find("selected_origin_name") >= 0
+	main_ok = main_ok and main_src.find("Vector3(0, 1.25, 3.6)") < 0
+	main_ok = main_ok and CockpitLayout.DESKTOP_EYE_LOCAL_M.is_equal_approx(Vector3(0.0, 1.6, 0.0))
+	print("cockpit main origin hook ", "OK" if main_ok else "FAIL")
+	ok = ok and main_ok
+	return ok
+
+func _sail_in_frustum(layout: CockpitLayout) -> bool:
+	# Project window is 1280×720. Headless may report a smaller root viewport.
+	# A child viewport of that size is the desktop aspect the fallback uses.
+	var sub := SubViewport.new()
+	sub.name = "CockpitFrustumViewport"
+	sub.size = Vector2i(1280, 720)
+	sub.own_world_3d = false
+	root.add_child(sub)
+	var seated := layout.get_node("Origin_Seated") as Node3D
+	var rig := Node3D.new()
+	rig.position = seated.global_position
+	sub.add_child(rig)
+	var cam := Camera3D.new()
+	cam.position = CockpitLayout.DESKTOP_EYE_LOCAL_M
+	cam.far = 3000.0
+	rig.add_child(cam)
+	rig.force_update_transform()
+	cam.force_update_transform()
+	cam.make_current()
+	var target := (layout.get_node("Sail_View_Target") as Node3D).global_position
+	var vp := cam.get_viewport().get_visible_rect().size
+	var inside := cam.is_position_in_frustum(target)
+	print("cockpit sail view target ", target, " camera ", cam.global_position, " viewport ", vp, " frustum ", "OK" if inside else "FAIL")
+	return inside
+
+func _cockpit_names(layout: CockpitLayout) -> bool:
+	var allowed := {
+		BoatSpec.NAME_EN: true,
+		BoatSpec.NAME_FR: true,
+		layout.boat_name_text(): true,
+	}
+	var saw := false
+	var stack: Array[Node] = [layout]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is Label3D:
+			saw = true
+			var text := (n as Label3D).text
+			if not allowed.has(text):
+				print("FAIL cockpit label [", text, "]")
+				return false
+	if not saw:
+		print("FAIL cockpit has no name label")
+		return false
+	print("cockpit names OK (NAME_EN/NAME_FR only; tree scan is brand-guard)")
+	return true
+
+func _cockpit_doc() -> bool:
+	var root_path := ProjectSettings.globalize_path("res://").get_base_dir().get_base_dir()
+	var path := root_path.path_join("docs/COCKPIT-LAYOUT.md")
+	if not FileAccess.file_exists(path):
+		print("FAIL cockpit doc missing")
+		return false
+	var text := FileAccess.get_file_as_string(path)
+	var needles := [
+		"| Item | Value | Status | Source or basis |",
+		"13.9",
+		"7.35",
+		"1.65",
+		"0.415",
+		"0.777",
+		"1.192",
+		"1.592",
+		"0.40",
+		"0.610",
+		"1.24",
+		"1.175",
+		"0.95",
+		"1.225",
+		"3.6",
+		"published",
+		"estimate",
+		"ESTIMATE (layout choice, no source)",
+		BoatSpec.NAME_EN,
+		BoatSpec.NAME_FR,
+		"https://www.nasa.gov/wp-content/uploads/2023/12/ochmo-hb-004-rev-a-dec2023.pdf",
+	]
+	var ok := true
+	for needle in needles:
+		if text.find(str(needle)) < 0:
+			print("FAIL cockpit doc missing ", needle)
+			ok = false
+	if ok:
+		print("cockpit doc OK")
+	return ok

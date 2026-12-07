@@ -4,7 +4,7 @@ Third-party licence texts: [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES).
 
 | Asset | Origin | Licence |
 |---|---|---|
-| Catamaran (`godot/scripts/boat.gd`) | built from primitives (capsules, boxes), generic, no builder styling | CC0 (home-made) |
+| Catamaran cockpit (`godot/scenes/cockpit.tscn`, `godot/scripts/cockpit_layout.gd`) | grey-box boxes and one triangle, flat colours, generic, no builder styling. `godot/scripts/boat.gd` only yaws the boom | CC0 (home-made) |
 | Ocean (`godot/shaders/ocean.gdshader`) | home-made Gerstner sum, driven by real Hs / direction / period | CC0 (home-made) |
 | Sky | Godot `ProceduralSkyMaterial` (engine built-in) | MIT (Godot Engine) — [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES) |
 | Sound | generated at runtime (filtered noise, gain from real TWS) | CC0 (home-made) |
