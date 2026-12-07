@@ -1,0 +1,35 @@
+# Third-party licences
+
+Components that are actually in this repository today. Asset inventory: [`ASSETS.md`](ASSETS.md). Weather wording: [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
+
+## Godot Engine
+
+MIT License.
+
+Copyright line from <https://godotengine.org/license/> (read 2026-12-07):
+
+> Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+
+The project is a Godot 4.7 project (`godot/project.godot`). Continuous integration installs Godot 4.7.2. The engine binary is not vendored in git. The procedural sky uses Godot `ProceduralSkyMaterial` (see [`ASSETS.md`](ASSETS.md)). A link to the licence page above is the attribution the Godot Engine team describes as acceptable for games built with the engine.
+
+## Open-Meteo data
+
+Data licence **CC BY 4.0**: <https://creativecommons.org/licenses/by/4.0/>.
+
+The baked weather files under `data/baked/` and `godot/data/` are produced by `tools/bake_weather.py` from the Open-Meteo public APIs. [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) records the licence as CC BY 4.0 and stores the attribution string on every bake. Terms page cited there: <https://open-meteo.com/en/terms>.
+
+## Copernicus C3S ERA5
+
+Licence and attribution wording as stored on every bake and described in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md):
+
+> ERA5: Copernicus Climate Change Service / ECMWF (doi:10.24381/cds.adbb2d47).
+
+DOI: <https://doi.org/10.24381/cds.adbb2d47>.
+
+ERA5 is the reanalysis wind source, and ERA5-Ocean (C3S) is the wave source, for the modes named in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
+
+## NOAA GFS
+
+US Government work. **No endorsement by NOAA implied.**
+
+GFS (forecast, archived runs, and GFS-Wave where the bake says so) is named in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md). The attribution string stored on every bake ends with `GFS: NOAA NCEP.`

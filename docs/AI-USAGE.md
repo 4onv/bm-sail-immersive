@@ -1,7 +1,27 @@
 # AI usage log
 
-Required by the hackathon Rules for the Agentic Workflow category. Every pull request description also names the tool and the model.
+Log for the Agentic Workflow category. The Official Rules require the submission text to list the AI tools and models used. This file is that list for the repository. New rows are appended. Existing rows stay as written.
 
-| Date (UTC) | Tool | Model | Task | What the tool did |
-|---|---|---|---|---|
-| 2026-12-07 | Cursor Cloud agent | grok-4.7 | PICO-02 data provenance guard | Added `tools/data_guard.py`, provenance labels on existing baked files (no measured value changed), the same keys in the generators, the unit test, the CI steps, the Godot load check, and the Provenance fields section of `docs/DATA_SOURCES.md`. |
+## Tools and models
+
+- Grok Bot loop bots.
+- Cursor Cloud agents on model grok-4.7.
+- No Composer.
+
+## Loop roles
+
+- Planner
+- Developer
+- Tester
+- Reviewer
+- Clerk
+- Coordinator, who merges
+
+Humans hold the gates. Clément approves tags, releases, the Devpost submission and public posts.
+
+## Log
+
+| date | task | tool/model | what it produced |
+|---|---|---|---|
+| 2026-12-07 | PICO-01 | Cursor Cloud agent, model grok-4.7 | Docs skeleton: bilingual `README.md` (simulation-only disclaimer, Godot 4.7.2 build/run, data credits, judge-instructions stub), this log, `docs/DOCS-COMPLIANCE.md` from pages read the same day, `THIRD_PARTY_LICENSES`, and cross-links in `ASSETS.md`. |
+| 2026-12-07 | PICO-02 | Cursor Cloud agent, model grok-4.7 | Data provenance guard: `tools/data_guard.py`, provenance labels on existing baked files (no measured value changed), the same keys in the generators, the unit test, CI steps, the Godot load check, and the Provenance fields section of `docs/DATA_SOURCES.md`. |
