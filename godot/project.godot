@@ -15,6 +15,9 @@ renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 anti_aliasing/quality/msaa_3d=1
 vrs/mode=0
+; Android export refuses to run until ETC2/ASTC import is on
+; (Godot 4.7 Rendering > Textures > VRAM Compression).
+textures/vram_compression/import_etc2_astc=true
 
 ; OpenXR is on for the Android PICO export. main.gd keeps the cockpit
 ; camera when no OpenXR runtime is present, so desktop and the headless
