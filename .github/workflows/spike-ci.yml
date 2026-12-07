@@ -1,0 +1,41 @@
+# Local skeleton only — this workflow is not pushed until Clément's go (docs/PLAN.md S5).
+name: spike-ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  brand-and-selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Brand guard (repo tree)
+        run: python3 tools/brand_guard.py
+      - name: Install Godot 4.7.2 (official Linux build)
+        run: |
+          set -euo pipefail
+          curl -sL -o /tmp/godot.zip \
+            https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          echo "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65  /tmp/godot.zip" | sha512sum -c
+          mkdir -p "$HOME/godot"
+          unzip -qo /tmp/godot.zip -d "$HOME/godot"
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+      - name: Godot headless self-test
+        run: |
+          GODOT=$(ls "$HOME/godot"/Godot_v4.7.2-stable_linux.x86_64)
+          "$GODOT" --headless --path godot --script tests/selftest.gd
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

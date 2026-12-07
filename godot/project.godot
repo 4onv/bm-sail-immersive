@@ -1,0 +1,21 @@
+; Engine configuration file. Spike: BM Sail Immersive (not published).
+config_version=5
+
+[application]
+config/name="BM Sail Immersive (spike)"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "Mobile")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[rendering]
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+anti_aliasing/quality/msaa_3d=1
+vrs/mode=0
+
+[xr]
+openxr/enabled=false
+shaders/enabled=true

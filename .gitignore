@@ -1,0 +1,10 @@
+godot/.godot/
+godot/data/*.import
+*.apk
+*.keystore
+.env
+*.jks
+*.p12
+*.pass
+store.pass
+keystores/

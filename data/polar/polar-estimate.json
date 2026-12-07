@@ -1,0 +1,74 @@
+{
+ "schema": "bm-sail-polar/1",
+ "kind": "ESTIMATE",
+ "is_manufacturer_polar": false,
+ "label_fr": "Polaire ESTIM\u00c9E (mod\u00e8le simple cal\u00e9 sur des essais publi\u00e9s), pas celle du constructeur",
+ "label_en": "ESTIMATED polar (simple model calibrated on published sea tests), not the manufacturer's",
+ "model": "v = a(TWA) * VMAX * (1 - exp(-TWS/S0))",
+ "VMAX_kn": 10.573,
+ "S0_kn": 8.592,
+ "anchors": [
+  {
+   "twa": 0,
+   "a": 0.0,
+   "basis": "ASSUMED"
+  },
+  {
+   "twa": 30,
+   "a": 0.4,
+   "basis": "ASSUMED"
+  },
+  {
+   "twa": 55,
+   "a": 0.847,
+   "basis": "FIT:P4"
+  },
+  {
+   "twa": 90,
+   "a": 1.0,
+   "basis": "FIT:P1,P2"
+  },
+  {
+   "twa": 120,
+   "a": 1.02,
+   "basis": "FIT:P5"
+  },
+  {
+   "twa": 150,
+   "a": 0.82,
+   "basis": "ASSUMED"
+  },
+  {
+   "twa": 180,
+   "a": 0.64,
+   "basis": "ASSUMED"
+  }
+ ],
+ "calibration_checks": [
+  {
+   "point": "TWA 90, TWS 11.5",
+   "published": "7.8 kn (Code 0)",
+   "estimate_kn": 7.8,
+   "source": "BoatNews"
+  },
+  {
+   "point": "TWA 90, TWS 14",
+   "published": "8.5 kn (Code 0); SAIL test: 'low 7s' with standard sails",
+   "estimate_kn": 8.5,
+   "source": "BoatNews, SAIL"
+  },
+  {
+   "point": "TWA 55, TWS 22.5",
+   "published": "> 8 kn",
+   "estimate_kn": 8.3,
+   "source": "YACHT"
+  },
+  {
+   "point": "TWA 120, TWS 22.5",
+   "published": "double-digit at times",
+   "estimate_kn": 10.0,
+   "source": "YACHT"
+  }
+ ],
+ "note": "Real boats run 10-20 % below VPP polars in sea tests (Yachting World 2026-06-30); not applied here."
+}

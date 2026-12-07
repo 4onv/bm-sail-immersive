@@ -1,0 +1,255 @@
+extends Node3D
+## Spike scene: cockpit view of a generic 46 ft cruising catamaran on a short real
+## route leg. Wind and sea come from baked REAL data (tools/bake_weather.py); the
+## source, mode and date are ALWAYS on screen. No data is invented: missing -> "n/a".
+##
+## Desktop / emulator-without-XR keys:  Left/Right = previous/next baked departure date,
+## L = FR/EN, Space = pause, [ / ] = voyage time scale. XR: A/B = next/previous date,
+## grip = language.
+
+const KN_TO_MS := 0.514444
+const BANNER_CLIMO_COLOR := Color(1.0, 0.6, 0.1)
+
+var store := WeatherStore.new()
+var polar := Polar.new()
+var leg: Dictionary = {}
+var files: Array[String] = []
+var file_idx := 0
+var lang := "fr"
+var paused := false
+var time_scale := 120.0     # 1 s of scene = 2 min of voyage
+var sim_s := 0.0            # scene seconds since departure (scaled -> voyage seconds)
+var progress_nm := 0.0
+var scene_t := 0.0
+
+var boat: Boat
+var ocean: MeshInstance3D
+var ocean_mat: ShaderMaterial
+var cam: Camera3D
+var xr_origin: XROrigin3D
+var hud: Label3D
+var banner: Label3D
+var wind_player: AudioStreamPlayer
+var wind_gen: AudioStreamGeneratorPlayback
+var _lp := 0.0
+var _heading := 0.0
+var _boat_speed_kn := 0.0
+
+func _ready() -> void:
+	polar.load_csv("res://data/cruising-cat-46-estimate.txt")
+	leg = JSON.parse_string(FileAccess.get_file_as_string("res://data/leg-larochelle-60nm.json"))
+	files = WeatherStore.list_baked()
+	_build_world()
+	_try_start_xr()
+	_build_audio()
+	if files.is_empty():
+		push_error("no baked weather file in res://data")
+	else:
+		# Open directly in the cockpit, on the first baked date.
+		_load_index(0)
+
+# ---------------------------------------------------------------- world --
+func _build_world() -> void:
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	var sky := Sky.new()
+	sky.sky_material = ProceduralSkyMaterial.new()
+	e.sky = sky
+	e.background_mode = Environment.BG_SKY
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.environment = e
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, -40, 0)
+	sun.light_energy = 1.1
+	add_child(sun)
+
+	boat = Boat.new()
+	add_child(boat)
+
+	ocean = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(400, 400)
+	pm.subdivide_width = 160
+	pm.subdivide_depth = 160
+	ocean.mesh = pm
+	ocean_mat = ShaderMaterial.new()
+	ocean_mat.shader = load("res://shaders/ocean.gdshader")
+	ocean.material_override = ocean_mat
+	add_child(ocean)
+
+	# Helm position ~3 m aft of centre, eye ~1.6 m above the cockpit floor.
+	xr_origin = XROrigin3D.new()
+	xr_origin.position = Vector3(0, 1.25, 3.6)
+	boat.add_child(xr_origin)
+	cam = XRCamera3D.new()
+	cam.position = Vector3(0, 1.6, 0)
+	cam.far = 3000.0
+	xr_origin.add_child(cam)
+
+	# HUD: world-locked slightly below eye level in front of the camera.
+	# Big pixel_size and an outline so it stays legible on a 1080p screen capture.
+	hud = Label3D.new()
+	hud.position = Vector3(0, -0.32, -1.5)
+	hud.pixel_size = 0.0016
+	hud.font_size = 56
+	hud.outline_size = 14
+	hud.modulate = Color(1, 1, 1)
+	hud.no_depth_test = true
+	hud.render_priority = 10
+	cam.add_child(hud)
+	banner = Label3D.new()
+	banner.position = Vector3(0, 0.42, -1.5)
+	banner.pixel_size = 0.0018
+	banner.font_size = 60
+	banner.outline_size = 16
+	banner.no_depth_test = true
+	banner.render_priority = 10
+	cam.add_child(banner)
+
+func _try_start_xr() -> void:
+	var xr := XRServer.find_interface("OpenXR")
+	if xr and (xr.is_initialized() or xr.initialize()):
+		get_viewport().use_xr = true
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		print("XR: OpenXR initialised")
+	else:
+		print("XR: not available, desktop camera")
+	# Controller buttons (names from the default OpenXR action map).
+	for hand in ["left_hand", "right_hand"]:
+		var c := XRController3D.new()
+		c.tracker = hand
+		c.button_pressed.connect(_on_xr_button)
+		xr_origin.add_child(c)
+
+func _on_xr_button(name: String) -> void:
+	match name:
+		"ax_button": _load_index(file_idx + 1)
+		"by_button": _load_index(file_idx - 1)
+		"grip_click": _toggle_lang()
+
+# ---------------------------------------------------------------- audio --
+func _build_audio() -> void:
+	# Home-made wind/sea noise (CC0): filtered white noise, gain and cutoff follow the real TWS.
+	var gen := AudioStreamGenerator.new()
+	gen.mix_rate = 22050.0
+	gen.buffer_length = 0.25
+	wind_player = AudioStreamPlayer.new()
+	wind_player.stream = gen
+	add_child(wind_player)
+	wind_player.play()
+	wind_gen = wind_player.get_stream_playback()
+
+func _fill_audio(tws_kn: float) -> void:
+	if wind_gen == null:
+		return
+	var tws := 0.0 if is_nan(tws_kn) else tws_kn
+	var cutoff := clampf(0.02 + tws / 60.0, 0.02, 0.5)
+	var gain := clampf(0.03 + tws / 50.0, 0.03, 0.6)
+	var n := wind_gen.get_frames_available()
+	for i in n:
+		_lp += (randf_range(-1.0, 1.0) - _lp) * cutoff
+		var s := _lp * gain
+		wind_gen.push_frame(Vector2(s, s))
+
+# ----------------------------------------------------------------- data --
+func _load_index(i: int) -> void:
+	if files.is_empty():
+		return
+	file_idx = posmod(i, files.size())
+	if not store.load_file(files[file_idx]):
+		push_error("cannot load " + files[file_idx])
+		return
+	sim_s = 0.0
+	progress_nm = 0.0
+	print("loaded ", files[file_idx], " mode=", store.mode())
+
+func _toggle_lang() -> void:
+	lang = "en" if lang == "fr" else "fr"
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed:
+		match ev.keycode:
+			KEY_RIGHT: _load_index(file_idx + 1)
+			KEY_LEFT: _load_index(file_idx - 1)
+			KEY_L: _toggle_lang()
+			KEY_SPACE: paused = not paused
+			KEY_BRACKETRIGHT: time_scale = minf(time_scale * 2.0, 3600.0)
+			KEY_BRACKETLEFT: time_scale = maxf(time_scale * 0.5, 1.0)
+
+# ---------------------------------------------------------------- frame --
+func _course_at(nm: float) -> float:
+	var pts: Array = leg["points"]
+	for i in range(pts.size() - 1):
+		if nm >= pts[i]["nm"] and nm <= pts[i + 1]["nm"] and pts[i]["course_deg"] != null:
+			return float(pts[i]["course_deg"])
+	return float(pts[0]["course_deg"])
+
+func _fmt(v: float, d := 1) -> String:
+	return "n/a" if is_nan(v) else ("%." + str(d) + "f") % v
+
+func _process(dt: float) -> void:
+	scene_t += dt
+	if store.data.is_empty():
+		return
+	var hour := sim_s / 3600.0
+	var tws := store.at(progress_nm, hour, "wind_speed_10m")
+	var wdir := store.at(progress_nm, hour, "wind_direction_10m")
+	var gust := store.at(progress_nm, hour, "wind_gusts_10m")
+	var hs := store.at(progress_nm, hour, "wave_height")
+	var wvdir := store.at(progress_nm, hour, "wave_direction")
+	var wvper := store.at(progress_nm, hour, "wave_period")
+
+	_heading = _course_at(progress_nm)
+	var twa := NAN
+	if not is_nan(tws) and not is_nan(wdir):
+		twa = fposmod(wdir - _heading + 180.0, 360.0) - 180.0   # + = wind from starboard
+		_boat_speed_kn = polar.speed(twa, tws)
+		boat.set_trim(twa, twa < 0.0)
+	else:
+		_boat_speed_kn = 0.0   # no wind data -> no invented speed
+
+	if not paused:
+		sim_s += dt * time_scale
+		progress_nm += _boat_speed_kn * dt * time_scale / 3600.0
+		var L := float(leg["length_nm"])
+		if progress_nm >= L or sim_s >= 48.0 * 3600.0:
+			_load_index(file_idx)   # leg finished: restart the same date (spike behaviour)
+			return
+
+	# Boat moves at its REAL speed through the world (no time scale on the visuals).
+	var fwd := Vector3(sin(deg_to_rad(_heading)), 0.0, -cos(deg_to_rad(_heading)))
+	boat.rotation.y = -deg_to_rad(_heading)
+	if not paused:
+		boat.position += fwd * _boat_speed_kn * KN_TO_MS * dt
+	var h := 0.0 if is_nan(hs) else hs
+	var per := 7.0 if is_nan(wvper) else wvper
+	var rel := 0.0 if is_nan(wvdir) else deg_to_rad(wvdir - _heading)
+	var ph := TAU * scene_t / per
+	boat.rotation.x = sin(ph) * deg_to_rad(1.6 * h) * absf(cos(rel))
+	boat.rotation.z = sin(ph + 1.2) * deg_to_rad(1.8 * h) * absf(sin(rel))
+	boat.position.y = sin(ph) * 0.35 * h
+
+	ocean.position = Vector3(snappedf(boat.position.x, 2.5), 0.0, snappedf(boat.position.z, 2.5))
+	ocean_mat.set_shader_parameter("hs", h)
+	ocean_mat.set_shader_parameter("wave_dir_deg", 270.0 if is_nan(wvdir) else wvdir)
+	ocean_mat.set_shader_parameter("wave_period", per)
+	ocean_mat.set_shader_parameter("travel_time", scene_t)
+
+	_fill_audio(tws)
+	_update_hud(tws, wdir, gust, hs, wvdir, wvper, twa)
+
+func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, wvper: float, twa: float) -> void:
+	var fr := lang == "fr"
+	var t := store.label(lang)
+	banner.text = t
+	banner.modulate = BANNER_CLIMO_COLOR if store.mode() == "climatology" else Color(0.7, 1.0, 0.8)
+	var lines: PackedStringArray = []
+	lines.append(("Départ : %s  ·  t+%02d h %02d" if fr else "Departure: %s  ·  t+%02d h %02d") % [store.departure_date(), int(sim_s / 3600.0), int(fmod(sim_s, 3600.0) / 60.0)])
+	lines.append(("Vent %s kn (rafales %s) de %s°" if fr else "Wind %s kn (gusts %s) from %s°") % [_fmt(tws), _fmt(gust), _fmt(wdir, 0)])
+	lines.append(("Mer Hs %s m, période %s s, de %s°" if fr else "Sea Hs %s m, period %s s, from %s°") % [_fmt(hs, 2), _fmt(wvper), _fmt(wvdir, 0)])
+	lines.append(("Vitesse (polaire ESTIMÉE) %s kn  ·  %.1f / %.0f nm" if fr else "Speed (ESTIMATED polar) %s kn  ·  %.1f / %.0f nm") % [_fmt(_boat_speed_kn), progress_nm, float(leg["length_nm"])])
+	lines.append("Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS")
+	lines.append("[←/→ date · L FR/EN]" if not fr else "[←/→ date · L FR/EN]")
+	hud.text = "\n".join(lines)

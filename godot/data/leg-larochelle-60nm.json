@@ -1,0 +1,45 @@
+{
+ "schema": "bm-sail-leg/1",
+ "name": "La Rochelle - first 60 nm of the NAVIGUIDE maritime route",
+ "from": "La Rochelle",
+ "source": "NAVIGUIDE naviguide-simulator/public/route.geojson @81369d7 (own work, MIT/Apache-2.0)",
+ "length_nm": 60.0,
+ "points": [
+  {
+   "lon": -1.167,
+   "lat": 46.1541,
+   "nm": 0.0,
+   "course_deg": 241.9
+  },
+  {
+   "lon": -1.21412,
+   "lat": 46.13663,
+   "nm": 2.22,
+   "course_deg": 342.4
+  },
+  {
+   "lon": -1.26123,
+   "lat": 46.23916,
+   "nm": 8.68,
+   "course_deg": 288.7
+  },
+  {
+   "lon": -1.56825,
+   "lat": 46.31072,
+   "nm": 22.13,
+   "course_deg": 203.4
+  },
+  {
+   "lon": -1.7,
+   "lat": 46.1,
+   "nm": 35.91,
+   "course_deg": 245.5
+  },
+  {
+   "lon": -2.22468,
+   "lat": 45.9327,
+   "nm": 60.0,
+   "course_deg": null
+  }
+ ]
+}
