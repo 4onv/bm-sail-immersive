@@ -35,7 +35,7 @@ var wind_player: AudioStreamPlayer
 var wind_gen: AudioStreamGeneratorPlayback
 var _lp := 0.0
 var _heading := 0.0
-var _boat_speed_kn := 0.0
+var _boat_speed_kn := NAN
 
 func _ready() -> void:
 	polar.load_csv("res://data/cruising-cat-46-estimate.txt")
@@ -220,11 +220,13 @@ func _process(dt: float) -> void:
 		_boat_speed_kn = polar.speed(twa, tws)
 		boat.set_trim(twa, twa < 0.0)
 	else:
-		_boat_speed_kn = 0.0   # no wind data -> no invented speed
+		_boat_speed_kn = NAN # missing wind: HUD shows n/a
 
+	# Unknown speed is n/a on the HUD. Distance for that frame is 0.
+	var sailed_kn := _boat_speed_kn if is_finite(_boat_speed_kn) else 0.0
 	if not paused:
 		sim_s += dt * time_scale
-		progress_nm += _boat_speed_kn * dt * time_scale / 3600.0
+		progress_nm += sailed_kn * dt * time_scale / 3600.0
 		var L := float(leg["length_nm"])
 		if progress_nm >= L or sim_s >= 48.0 * 3600.0:
 			_load_index(file_idx)   # leg finished: restart the same date (spike behaviour)
@@ -234,7 +236,7 @@ func _process(dt: float) -> void:
 	var fwd := Vector3(sin(deg_to_rad(_heading)), 0.0, -cos(deg_to_rad(_heading)))
 	boat.rotation.y = -deg_to_rad(_heading)
 	if not paused:
-		boat.position += fwd * _boat_speed_kn * KN_TO_MS * dt
+		boat.position += fwd * sailed_kn * KN_TO_MS * dt
 	# Unusable height, period, or direction: flat sea. No guessed swell.
 	# `per` is the only data-derived divisor in this file. It is used only when
 	# it is finite and strictly positive (a period of 0 would make the phase NaN).

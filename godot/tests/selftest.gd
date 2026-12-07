@@ -13,6 +13,7 @@ func _init() -> void:
 		var good := absf(v - c[2]) < 0.35
 		print("polar ", k, " -> ", "%.2f" % v, " expected ~", c[2], " ", "OK" if good else "FAIL")
 		_ok = _ok and good
+	_ok = _polar_table(p) and _ok
 	for f in WeatherStore.list_baked():
 		var s := WeatherStore.new()
 		var loaded := s.load_file(f)
@@ -35,6 +36,64 @@ func _finish() -> void:
 	_ok = _cockpit() and _ok
 	print("SELFTEST ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
+
+## Empty table is NAN and does not index. A malformed file does not load.
+## A stored grid point from the estimated polar is reproduced exactly.
+func _polar_table(loaded: Polar) -> bool:
+	var ok := true
+	var empty := Polar.new()
+	var empty_a := empty.speed(90.0, 14.0)
+	var empty_b := empty.speed(0.0, 0.0)
+	var empty_ok := is_nan(empty_a) and is_nan(empty_b) and empty.missing_log_count == 1
+	empty_ok = empty_ok and empty.missing_log_line == "bmsail: polar not loaded (n/a)"
+	print("polar empty -> nan ", "OK" if empty_ok else "FAIL")
+	ok = ok and empty_ok
+	var bad_path := "user://polar-malformed.txt"
+	var bad_file := FileAccess.open(bad_path, FileAccess.WRITE)
+	if bad_file == null:
+		print("FAIL polar malformed file not writable")
+		return false
+	bad_file.store_string("this is not a polar\n\nfoo;bar;baz\n1;2;x\n")
+	bad_file.close()
+	var bad := Polar.new()
+	var bad_loaded := bad.load_csv(bad_path)
+	var bad_speed := bad.speed(90.0, 14.0)
+	var bad_again := bad.speed(10.0, 10.0)
+	var bad_ok := (not bad_loaded) and is_nan(bad_speed) and is_nan(bad_again) and bad.missing_log_count == 1
+	bad_ok = bad_ok and bad.missing_log_line == "bmsail: polar not loaded (%s)" % bad_path
+	bad_ok = bad_ok and bad.twa.is_empty()
+	print("polar malformed -> false ", "OK" if bad_ok else "FAIL")
+	ok = ok and bad_ok
+	var exact_14 := loaded.speed(90.0, 14.0)
+	var exact_25 := loaded.speed(90.0, 25.0)
+	var exact_0 := loaded.speed(180.0, 0.0)
+	var exact_ok := exact_14 == 8.5 and exact_25 == 10.0 and exact_0 == 0.0
+	exact_ok = exact_ok and loaded.missing_log_count == 0
+	print("polar grid 90/14=", exact_14, " 90/25=", exact_25, " 180/0=", exact_0, " ", "OK" if exact_ok else "FAIL")
+	ok = ok and exact_ok
+	var once := Polar.new()
+	var twice := Polar.new()
+	var real := "res://data/cruising-cat-46-estimate.txt"
+	if not once.load_csv(real) or not twice.load_csv(real) or not twice.load_csv(real):
+		print("FAIL polar reload")
+		return false
+	var reset_ok := twice.twa.size() == once.twa.size() and twice.tws.size() == once.tws.size()
+	reset_ok = reset_ok and twice.speed(90.0, 14.0) == 8.5
+	print("polar reload size ", twice.twa.size(), "x", twice.tws.size(), " ", "OK" if reset_ok else "FAIL")
+	ok = ok and reset_ok
+	var raw := FileAccess.get_file_as_string(real)
+	var dirty_path := "user://polar-with-blank.txt"
+	var dirty_file := FileAccess.open(dirty_path, FileAccess.WRITE)
+	if dirty_file == null:
+		print("FAIL polar blank file not writable")
+		return false
+	dirty_file.store_string(raw.replace("\n90;", "\n\n90;") + "\nnot;a;row\n")
+	dirty_file.close()
+	var dirty := Polar.new()
+	var dirty_ok := dirty.load_csv(dirty_path) and dirty.speed(90.0, 14.0) == 8.5 and dirty.missing_log_count == 0
+	print("polar blank and malformed lines ignored ", "OK" if dirty_ok else "FAIL")
+	ok = ok and dirty_ok
+	return ok
 
 func _sea_state() -> bool:
 	var ok := true
