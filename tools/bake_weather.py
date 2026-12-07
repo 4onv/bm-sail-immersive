@@ -26,6 +26,35 @@ WAVE_VARS = "wave_height,wave_direction,wave_period,swell_wave_height,swell_wave
 ATTR = ("Weather data by Open-Meteo.com (CC BY 4.0). ERA5: Copernicus Climate Change Service / ECMWF "
         "(doi:10.24381/cds.adbb2d47). Waves: ERA5-Ocean (C3S), GFS-Wave (NOAA NCEP), MFWAM "
         "(Meteo-France, generated using E.U. Copernicus Marine Service Information). GFS: NOAA NCEP.")
+# Licence label copied from ATTR, plus the NOAA non-endorsement line required on every bake.
+LICENCE = ATTR + " NOAA GFS — no endorsement by NOAA implied."
+# Units proven by this baker. Do not add a key whose unit this file does not establish.
+# - wind_speed_unit=kn covers wind_speed_10m, wind_gusts_10m and wind_gusts_10m_provider.
+# - direction / wave_height / period are the categories already written below; swell_* fields
+#   come from the same marine request, which has no separate unit parameter.
+# - lat, lon and grid_cells.{wind,wave} are decimal degrees (leg GeoJSON coordinates, and the
+#   Open-Meteo latitude/longitude of the grid cell).
+# - nm is the along-track nautical mile taken from the leg.
+UNITS = {
+    "wind": "kn",
+    "wave_height": "m",
+    "period": "s",
+    "direction": "deg (from)",
+    "wind_speed_10m": "kn",
+    "wind_gusts_10m": "kn",
+    "wind_gusts_10m_provider": "kn",
+    "wind_direction_10m": "deg (from)",
+    "wave_direction": "deg (from)",
+    "wave_period": "s",
+    "swell_wave_height": "m",
+    "swell_wave_direction": "deg (from)",
+    "swell_wave_period": "s",
+    "lat": "deg",
+    "lon": "deg",
+    "nm": "nm",
+    "grid_cells.wind": "deg",
+    "grid_cells.wave": "deg",
+}
 ERA5_LAG_DAYS = 7
 FC_MAX_DAYS = 15
 CLIMO_YEARS = 10
@@ -159,6 +188,25 @@ def apply_gust_consistency(hours, mode):
     return hours
 
 
+def coverage_weather(samples, departure_iso):
+    """Leg extent and first/last sample time already present on `samples`. No invented bound."""
+    if not samples:
+        return "n/a"
+    nms = [s["nm"] for s in samples if isinstance(s, dict) and "nm" in s]
+    if not nms:
+        return "n/a"
+    nm_part = "nm %s..%s" % (json.dumps(nms[0]), json.dumps(nms[-1]))
+    hours = samples[0].get("hours") if isinstance(samples[0], dict) else None
+    if not hours:
+        return nm_part
+    first, last = hours[0], hours[-1]
+    if isinstance(first, dict) and isinstance(last, dict) and "t" in first and "t" in last:
+        return "%s; time %s..%s" % (nm_part, first["t"], last["t"])
+    if isinstance(first, dict) and isinstance(last, dict) and "h" in first and "h" in last:
+        return "%s; hour-index %s..%s (departure %s)" % (
+            nm_part, json.dumps(first["h"]), json.dumps(last["h"]), departure_iso)
+    return nm_part
+
 def pick_mode(depart, today):
     delta = (depart - today).days
     if delta > FC_MAX_DAYS: return "climatology"
@@ -201,12 +249,15 @@ def main():
         samples.append(dict(p, grid_cells=grid, hours=hrs))
     lf, le = LABELS[mode]
     if mode == "climatology": lf, le = lf % CLIMO_YEARS, le % CLIMO_YEARS
+    baked = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     out = {
         "schema": "bm-sail-weather/1", "mode": mode, "is_forecast": mode == "forecast",
         "is_real_observation_replay": mode in ("reanalysis", "analysis"),
         "label_fr": lf, "label_en": le, "departure_date_utc": depart.isoformat(),
-        "baked_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
-        "sources": sources, "attribution": ATTR, "units": {"wind": "kn", "wave_height": "m", "period": "s", "direction": "deg (from)"},
+        "baked_utc": baked,
+        "sources": sources, "source": "; ".join(sources), "attribution": ATTR, "licence": LICENCE,
+        "retrieved_at": baked, "coverage": coverage_weather(samples, depart.isoformat()),
+        "units": dict(UNITS),
         "gust_rule": (
             "wind_gusts_10m is max(provider gust, optional next-hour gust for "
             "preceding-hour-max products, instant wind). Not a unit conversion. "

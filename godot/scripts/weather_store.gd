@@ -7,6 +7,9 @@ extends RefCounted
 var data: Dictionary = {}
 var path: String = ""
 
+## Five provenance keys required on every baked file (tools/data_guard.py).
+const PROVENANCE_KEYS: Array[String] = ["source", "licence", "retrieved_at", "mode", "coverage"]
+
 static func list_baked(dir_path: String = "res://data") -> Array[String]:
 	var out: Array[String] = []
 	var d := DirAccess.open(dir_path)
@@ -18,6 +21,21 @@ static func list_baked(dir_path: String = "res://data") -> Array[String]:
 	out.sort()
 	return out
 
+static func provenance_error(doc: Dictionary) -> String:
+	for k in PROVENANCE_KEYS:
+		if not doc.has(k):
+			return "missing " + k
+		if typeof(doc[k]) != TYPE_STRING or str(doc[k]).strip_edges().is_empty():
+			return "empty or non-string " + k
+	if not _iso8601_utc(str(doc["retrieved_at"])):
+		return "retrieved_at is not ISO-8601 UTC"
+	return ""
+
+static func _iso8601_utc(ts: String) -> bool:
+	var re := RegEx.new()
+	re.compile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?(Z|\\+00:00)$")
+	return re.search(ts) != null
+
 func load_file(p: String) -> bool:
 	path = p
 	var txt := FileAccess.get_file_as_string(p)
@@ -27,6 +45,10 @@ func load_file(p: String) -> bool:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return false
 	data = parsed
+	var why := provenance_error(data)
+	if why != "":
+		push_error("provenance: " + why + " in " + p)
+		return false
 	return true
 
 func mode() -> String: return data.get("mode", "")

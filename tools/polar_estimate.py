@@ -8,7 +8,7 @@ ASSUMED in the output JSON. Stdlib only.
 
   v(TWA, TWS) = a(TWA) * VMAX * (1 - exp(-TWS / S0))
 """
-import json, math, pathlib
+import datetime as dt, json, math, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -45,6 +45,15 @@ def a(twa):
 
 def v(twa, tws): return a(twa) * sat(tws)
 
+def coverage_polar(anchors):
+    """TWA span of the anchors. The TWS grid is not stored in this JSON, so it stays n/a."""
+    twas = []
+    for item in anchors:
+        twas.append(item["twa"] if isinstance(item, dict) else item[0])
+    if not twas:
+        return "n/a"
+    return "TWA %s..%s deg (anchors); TWS n/a" % (json.dumps(min(twas)), json.dumps(max(twas)))
+
 TWA = [0, 30, 35, 40, 45, 50, 55, 60, 75, 90, 105, 120, 135, 150, 165, 180]
 TWS = [0, 4, 6, 8, 10, 12, 14, 16, 20, 25, 30]
 lines = ["# ESTIMATE for a generic 46 ft cruising catamaran. NOT the manufacturer's polar. See polar-estimate.json.",
@@ -58,11 +67,19 @@ checks = [
     {"point": "TWA 55, TWS 22.5", "published": "> 8 kn", "estimate_kn": round(v(55, 22.5), 2), "source": "YACHT"},
     {"point": "TWA 120, TWS 22.5", "published": "double-digit at times", "estimate_kn": round(v(120, 22.5), 2), "source": "YACHT"},
 ]
+# retrieved_at below is the UTC time of a future run. The JSON shipped in the repo was not
+# regenerated; its retrieved_at is the first-commit date (docs/DATA_SOURCES.md).
 (ROOT / "data/polar/polar-estimate.json").write_text(json.dumps({
     "schema": "bm-sail-polar/1", "kind": "ESTIMATE", "is_manufacturer_polar": False,
     "label_fr": "Polaire ESTIMÉE (modèle simple calé sur des essais publiés), pas celle du constructeur",
     "label_en": "ESTIMATED polar (simple model calibrated on published sea tests), not the manufacturer's",
     "model": "v = a(TWA) * VMAX * (1 - exp(-TWS/S0))", "VMAX_kn": round(VMAX, 3), "S0_kn": round(S0, 3),
+    "mode": "estimate",
+    "source": "; ".join(c["source"] for c in checks),
+    "licence": "Apache-2.0 (estimate computed by tools/polar_estimate.py from published figures, see docs/POLAR_SOURCES.md)",
+    "retrieved_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+    "coverage": coverage_polar(ANCHORS),
+    "units": {"twa": "deg", "a": "unitless"},
     "anchors": [{"twa": x, "a": round(y, 3), "basis": b} for x, y, b in ANCHORS],
     "calibration_checks": checks,
     "note": "Real boats run 10-20 % below VPP polars in sea tests (Yachting World 2026-06-30); not applied here."}, indent=1))
