@@ -4,7 +4,8 @@ extends Node3D
 ## source, mode and date are ALWAYS on screen. No data is invented: missing -> "n/a".
 ##
 ## Desktop / emulator-without-XR keys:  B/N = previous/next baked departure date,
-## L = FR/EN, Space = pause, [ / ] = voyage time scale. XR: A/B = next/previous date,
+## L = FR/EN, Space = pause, [ / ] = voyage time scale.
+## PICO-31 date list (world-locked): comma toggles, period / slash highlight, Enter chooses. XR: A/B = next/previous date,
 ## grip = language. Debug builds: Shift+F3, or menu+select on one controller,
 ## toggles the performance overlay (hidden until then). See docs/PERF.md.
 ## Helm and sheet (PICO-41, helm_input.gd): A/D or ←/→ helm, W/S sheet, C centre,
@@ -15,6 +16,7 @@ const BANNER_CLIMO_COLOR := Color(1.0, 0.6, 0.1)
 const COCKPIT_SCENE := preload("res://scenes/cockpit.tscn")
 
 var store := WeatherStore.new()
+var picker := SailDatePicker.new()
 var polar := Polar.new()
 var physics := BoatPhysics.new()
 var phys_state := BoatPhysics.start_state()
@@ -37,6 +39,13 @@ var sky_sun: SkySun
 var xr_origin: XROrigin3D
 var hud: Label3D
 var banner: Label3D
+var date_list: Label3D
+var date_list_open := false
+var date_highlight := 0
+var selected_date := ""
+var no_data := false
+var shown_label_en := ""
+var shown_label_fr := ""
 var wind_player: AudioStreamPlayer
 var wind_gen: AudioStreamGeneratorPlayback
 var _lp := 0.0
@@ -51,6 +60,7 @@ func _ready() -> void:
 	physics.polar = polar
 	leg = JSON.parse_string(FileAccess.get_file_as_string("res://data/leg-larochelle-60nm.json"))
 	files = WeatherStore.list_baked()
+	picker.build(files)
 	_build_world()
 	_try_start_xr()
 	_build_audio()
@@ -73,6 +83,16 @@ func _build_world() -> void:
 	# Ocean mesh, LOD and shader: OceanSurface (PICO-23). Visual only.
 	ocean = OceanSurface.new()
 	add_child(ocean)
+
+	# PICO-31: baked-date list, world-locked on the boat (not on the camera).
+	date_list = Label3D.new()
+	date_list.position = Vector3(0.85, 1.15, -0.7)
+	date_list.pixel_size = 0.0014
+	date_list.font_size = 42
+	date_list.outline_size = 10
+	date_list.no_depth_test = true
+	date_list.visible = false
+	boat.add_child(date_list)
 
 	# XR origin on the cockpit anchor. Seated is the PICO-10 default.
 	# That anchor keeps the existing design height (not a measured eye height).
@@ -183,9 +203,20 @@ func _load_index(i: int) -> void:
 	if files.is_empty():
 		return
 	file_idx = posmod(i, files.size())
-	if not store.load_file(files[file_idx]):
-		push_error("cannot load " + files[file_idx])
-		return
+	var path := files[file_idx]
+	var dep := ""
+	var cat := picker.index_of_path(path)
+	if cat >= 0:
+		dep = str(picker.entries[cat]["departure_date_utc"])
+	_apply_date(dep if dep != "" else "")
+
+## Load the baked file that covers requested_date, or the labelled no-data state.
+func _apply_date(requested_date: String) -> void:
+	var clock := SailDatePicker.utc_today()
+	var result := picker.resolve(requested_date, clock)
+	selected_date = requested_date.substr(0, 10)
+	shown_label_en = picker.label_of(result, "en")
+	shown_label_fr = picker.label_of(result, "fr")
 	sim_s = 0.0
 	progress_nm = 0.0
 	phys_state = BoatPhysics.start_state()
@@ -193,10 +224,55 @@ func _load_index(i: int) -> void:
 	_boat_speed_kn = NAN
 	_heel_deg = NAN
 	_leeway_deg = NAN
-	print("loaded ", files[file_idx], " mode=", store.mode())
+	if bool(result["no_data"]) or str(result["path"]) == "":
+		no_data = true
+		store.data = {}
+		store.path = ""
+		_refresh_date_list()
+		print("no data for ", selected_date)
+		return
+	no_data = false
+	var path := str(result["path"])
+	if not store.load_file(path):
+		no_data = true
+		store.data = {}
+		store.path = ""
+		shown_label_en = SailDatePicker.NO_DATA_EN
+		shown_label_fr = SailDatePicker.NO_DATA_FR
+		push_error("cannot load " + path)
+		_refresh_date_list()
+		return
+	var idx := files.find(path)
+	if idx >= 0:
+		file_idx = idx
+	date_highlight = int(result["index"])
+	_refresh_date_list()
+	print("loaded ", path, " mode=", store.mode(), " date=", selected_date)
+
+func _refresh_date_list() -> void:
+	if date_list == null:
+		return
+	date_list.visible = date_list_open
+	if not date_list_open:
+		return
+	var selected := picker.index_of_path(store.path) if not no_data else -1
+	date_list.text = picker.list_text(lang, selected, date_highlight, SailDatePicker.utc_today())
+
+func _move_highlight(step: int) -> void:
+	if picker.entries.is_empty():
+		return
+	date_highlight = posmod(date_highlight + step, picker.entries.size())
+	_refresh_date_list()
+
+func _choose_highlight() -> void:
+	if picker.entries.is_empty():
+		return
+	date_highlight = clampi(date_highlight, 0, picker.entries.size() - 1)
+	_apply_date(str(picker.entries[date_highlight]["departure_date_utc"]))
 
 func _toggle_lang() -> void:
 	lang = "en" if lang == "fr" else "fr"
+	_refresh_date_list()
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev.is_action_pressed("helm_centre"):
@@ -213,6 +289,18 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_SPACE: paused = not paused
 			KEY_BRACKETRIGHT: time_scale = minf(time_scale * 2.0, 3600.0)
 			KEY_BRACKETLEFT: time_scale = maxf(time_scale * 0.5, 1.0)
+			KEY_COMMA:
+				date_list_open = not date_list_open
+				_refresh_date_list()
+			KEY_PERIOD:
+				if date_list_open:
+					_move_highlight(1)
+			KEY_SLASH:
+				if date_list_open:
+					_move_highlight(-1)
+			KEY_ENTER, KEY_KP_ENTER:
+				if date_list_open:
+					_choose_highlight()
 
 # ---------------------------------------------------------------- frame --
 func _course_at(nm: float) -> float:
@@ -227,8 +315,9 @@ func _fmt(v: float, d := 1) -> String:
 
 func _process(dt: float) -> void:
 	scene_t += dt
-	if store.data.is_empty():
+	if no_data or store.data.is_empty():
 		_push_sun()
+		_update_hud(NAN, NAN, NAN, NAN, NAN, NAN, NAN)
 		return
 	var hour := sim_s / 3600.0
 	_push_sun()
@@ -321,16 +410,21 @@ func _push_sun() -> void:
 
 func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, wvper: float, twa: float) -> void:
 	var fr := lang == "fr"
-	var t := store.label(lang)
+	var t := shown_label_fr if fr else shown_label_en
+	if t == "":
+		t = store.label(lang)
 	banner.text = t
-	banner.modulate = BANNER_CLIMO_COLOR if store.mode() == "climatology" else Color(0.7, 1.0, 0.8)
+	banner.modulate = BANNER_CLIMO_COLOR if (not no_data and store.mode() == "climatology") else Color(0.7, 1.0, 0.8)
 	var lines: PackedStringArray = []
-	lines.append(("Départ : %s  ·  t+%02d h %02d" if fr else "Departure: %s  ·  t+%02d h %02d") % [store.departure_date(), int(sim_s / 3600.0), int(fmod(sim_s, 3600.0) / 60.0)])
+	var dep_shown := selected_date if selected_date != "" else store.departure_date()
+	if no_data and dep_shown == "":
+		dep_shown = "n/a"
+	lines.append(("Départ : %s  ·  t+%02d h %02d" if fr else "Departure: %s  ·  t+%02d h %02d") % [dep_shown, int(sim_s / 3600.0), int(fmod(sim_s, 3600.0) / 60.0)])
 	lines.append(("Vent %s kn (rafales %s) de %s°" if fr else "Wind %s kn (gusts %s) from %s°") % [_fmt(tws), _fmt(gust), _fmt(wdir, 0)])
 	lines.append(SeaState.hud_line(lang, hs, wvper, wvdir))
 	lines.append(("Vitesse (polaire ESTIMÉE) %s kn  ·  %.1f / %.0f nm" if fr else "Speed (ESTIMATED polar) %s kn  ·  %.1f / %.0f nm") % [_fmt(_boat_speed_kn), progress_nm, float(leg["length_nm"])])
 	lines.append(BoatPhysics.hud_motion_line(lang, _heel_deg, _leeway_deg))
 	lines.append(helm.helm_line(lang) + "  ·  " + HelmInput.trim_line(lang, helm.trim_state(_trim_target)))
 	lines.append("Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS")
-	lines.append("[A/D barre · W/S écoute · C centre · P pilote · B/N date · L FR/EN]" if fr else "[A/D helm · W/S sheet · C centre · P autopilot · B/N date · L FR/EN]")
+	lines.append("[A/D barre · W/S écoute · C centre · P pilote · B/N date · , liste · L FR/EN]" if fr else "[A/D helm · W/S sheet · C centre · P autopilot · B/N date · , list · L FR/EN]")
 	hud.text = "\n".join(lines)
