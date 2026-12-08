@@ -37,6 +37,7 @@ func _init() -> void:
 func _finish() -> void:
 	_ok = _cockpit() and _ok
 	_ok = _sky_sun() and _ok
+	_ok = _ocean_surface() and _ok
 	print("SELFTEST ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
 
@@ -1304,3 +1305,69 @@ func _helm_nan_wind(polar_table: Polar) -> bool:
 	good = good and main_src.find('"n/a" if is_nan(v)') >= 0
 	print("helm NaN wind -> n/a ", "OK" if good else "FAIL")
 	return good
+
+## PICO-23: ocean shader, absent sea, baked passthrough, finite uniforms, LOD cost.
+func _ocean_surface() -> bool:
+	var ok := true
+	var sh = load(OceanSurface.SHADER_PATH)
+	var code := (sh as Shader).code if sh is Shader else ""
+	var shader_ok := sh is Shader and code.find("foam_enabled") >= 0 and code.find("fade_start_m") >= 0
+	print("ocean shader loads ", "OK" if shader_ok else "FAIL")
+	ok = ok and shader_ok
+	# Absent sea: drawn hs 0 and foam off, no default period or direction.
+	var absent_cases := [[NAN, NAN, NAN], [1.2, NAN, 290.0], [1.2, 8.0, NAN], [1.2, 0.0, 290.0], [-1.0, 8.0, 290.0], [INF, 8.0, 290.0]]
+	for c in absent_cases:
+		var u := OceanSurface.uniforms_for(SeaState.resolve(float(c[0]), float(c[1]), float(c[2])))
+		var good := float(u["hs"]) == 0.0 and float(u["foam_enabled"]) == 0.0
+		good = good and _not_invented(float(u["wave_period"]), float(c[1]), 7.0)
+		good = good and _not_invented(float(u["wave_dir_deg"]), float(c[2]), 270.0)
+		if not good:
+			print("FAIL ocean absent ", c, " -> ", u)
+		ok = ok and good
+	# Finite baked Hs is passed through unchanged.
+	var baked := OceanSurface.uniforms_for(SeaState.resolve(1.2, 8.0, 290.0))
+	var pass_ok := float(baked["hs"]) == 1.2 and float(baked["wave_period"]) == 8.0 and float(baked["wave_dir_deg"]) == 290.0 and float(baked["foam_enabled"]) == 1.0
+	print("ocean baked hs 1.2 passthrough ", "OK" if pass_ok else "FAIL")
+	ok = ok and pass_ok
+	# Uniforms stay finite for non-finite period or direction.
+	var fin_ok := true
+	for c in [[1.2, NAN, 290.0], [1.2, INF, 290.0], [1.2, 8.0, NAN], [1.2, 8.0, -INF], [NAN, NAN, NAN]]:
+		var u2 := OceanSurface.uniforms_for(SeaState.resolve(float(c[0]), float(c[1]), float(c[2])))
+		for key in u2:
+			if not is_finite(float(u2[key])):
+				print("FAIL ocean uniform not finite ", key, " for ", c)
+				fin_ok = false
+	print("ocean uniforms finite ", "OK" if fin_ok else "FAIL")
+	ok = ok and fin_ok
+	# Node: shader parameters on the material match the helper.
+	var node := OceanSurface.new()
+	node.apply_sea(SeaState.resolve(NAN, NAN, NAN), NAN)
+	var node_ok := float(node.mat.get_shader_parameter("hs")) == 0.0 and float(node.mat.get_shader_parameter("foam_enabled")) == 0.0
+	node_ok = node_ok and is_finite(float(node.mat.get_shader_parameter("travel_time")))
+	node.apply_sea(SeaState.resolve(1.2, 8.0, 290.0), 3.0)
+	node_ok = node_ok and float(node.mat.get_shader_parameter("hs")) == 1.2 and float(node.mat.get_shader_parameter("foam_enabled")) == 1.0
+	node.follow(Vector3(3.7, 5.0, -1.2))
+	node_ok = node_ok and node.position.is_equal_approx(Vector3(2.5, 0.0, 0.0))
+	print("ocean node uniforms and follow ", "OK" if node_ok else "FAIL")
+	ok = ok and node_ok
+	# Cost: triangles logged before/after, draw calls within the +2 limit.
+	var before := OceanSurface.triangle_count(OceanSurface.legacy_mesh())
+	var after := OceanSurface.triangle_count(node.mesh)
+	var draws := node.mesh.get_surface_count()
+	var lines := OceanSurface.axis_lines()
+	var cost_ok := after > 0 and after < before and draws >= 1 and draws <= 2
+	cost_ok = cost_ok and is_equal_approx(lines[0], -OceanSurface.SIZE_M * 0.5) and is_equal_approx(lines[lines.size() - 1], OceanSurface.SIZE_M * 0.5)
+	print("ocean triangles before ", before, " after ", after, " draw calls ", draws, " (limit 2) ", "OK" if cost_ok else "FAIL")
+	ok = ok and cost_ok
+	node.free()
+	# Existing absent-sea EN/FR labels still appear.
+	var lab_ok := SeaState.hud_line("en", 1.2, NAN, 290.0) == "Sea state: data absent"
+	lab_ok = lab_ok and SeaState.hud_line("fr", 1.2, NAN, 290.0) == "État de la mer : données absentes"
+	print("ocean absent labels EN/FR ", "OK" if lab_ok else "FAIL")
+	ok = ok and lab_ok
+	# main.gd delegates the ocean to OceanSurface only.
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var main_ok := main_src.find("OceanSurface.new()") >= 0 and main_src.find("ocean.apply_sea(sea") >= 0 and main_src.find("PlaneMesh") < 0
+	print("ocean main.gd uses OceanSurface ", "OK" if main_ok else "FAIL")
+	ok = ok and main_ok
+	return ok

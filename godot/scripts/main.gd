@@ -31,8 +31,7 @@ var progress_nm := 0.0
 var scene_t := 0.0
 
 var boat: Boat
-var ocean: MeshInstance3D
-var ocean_mat: ShaderMaterial
+var ocean: OceanSurface
 var cam: Camera3D
 var sky_sun: SkySun
 var xr_origin: XROrigin3D
@@ -71,15 +70,8 @@ func _build_world() -> void:
 	cockpit.name = "Cockpit"
 	boat.add_child(cockpit)
 
-	ocean = MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(400, 400)
-	pm.subdivide_width = 160
-	pm.subdivide_depth = 160
-	ocean.mesh = pm
-	ocean_mat = ShaderMaterial.new()
-	ocean_mat.shader = load("res://shaders/ocean.gdshader")
-	ocean.material_override = ocean_mat
+	# Ocean mesh, LOD and shader: OceanSurface (PICO-23). Visual only.
+	ocean = OceanSurface.new()
 	add_child(ocean)
 
 	# XR origin on the cockpit anchor. Seated is the PICO-10 default.
@@ -310,22 +302,10 @@ func _process(dt: float) -> void:
 	if is_finite(_heel_deg):
 		boat.rotation.z += deg_to_rad(_heel_deg)
 
-	ocean.position = Vector3(snappedf(boat.position.x, 2.5), 0.0, snappedf(boat.position.z, 2.5))
-	# Shader uniforms must stay finite. A negative period is left as baked:
-	# amplitude is zero whenever the sea is absent, so it does not draw a swell.
-	var draw_hs := float(sea["hs"])
-	var draw_per := float(sea["per"])
-	var draw_dir := float(sea["dir"])
-	if not is_finite(draw_hs) or draw_hs < 0.0:
-		draw_hs = 0.0
-	if not is_finite(draw_per):
-		draw_per = 0.0
-	if not is_finite(draw_dir):
-		draw_dir = 0.0
-	ocean_mat.set_shader_parameter("hs", draw_hs)
-	ocean_mat.set_shader_parameter("wave_dir_deg", draw_dir)
-	ocean_mat.set_shader_parameter("wave_period", draw_per)
-	ocean_mat.set_shader_parameter("travel_time", scene_t)
+	# Ocean follows the boat and draws the baked sea (absent = flat, no foam).
+	# Uniforms stay finite inside OceanSurface.uniforms_for. Visual only.
+	ocean.follow(boat.position)
+	ocean.apply_sea(sea, scene_t)
 
 	_fill_audio(tws)
 	_update_hud(tws, wdir, gust, hs, wvdir, wvper, twa)

@@ -253,3 +253,10 @@ Pages opened for the PICO-41 helm and sheet controls (`godot/scripts/helm_input.
 | https://raw.githubusercontent.com/KhronosGroup/OpenXR-Docs/main/specification/sources/chapters/extensions/bd/bd_controller_interaction.adoc | 2026-12-08 | The specification source for `XR_BD_controller_interaction` (CC-BY-4.0). It names `/interaction_profiles/bytedance/pico4_controller` and lists `input/trigger/value`, `input/thumbstick` (with `x`, `y`, `click`, `touch`) and `input/squeeze/value` among its component paths. The default action map already binds `trigger`, `primary` and `primary_click` to those paths for that profile. No binding was added. |
 | https://godotvr.github.io/godot_openxr_vendors/ | 2026-12-08 | The documentation home and its manual index (`manual/index.html`) list hand tracking under Meta and eye tracking under Android XR. There is no PICO page for hand or eye input. Hand and eye input are therefore "not supported in v1" in `docs/CONTROLS.md`, and `hand_tracking` and `eye_gaze_interaction` stay false. The site documents the current plugin, not specifically 5.2.0-stable. |
 | https://godotvr.github.io/godot_openxr_vendors/manual/index.html | 2026-12-08 | Same as the row above: the manual has Meta, Android XR, body tracking, hybrid apps, performance metrics and validation layers sections, and no PICO input section. |
+
+## PICO-23 ocean (Godot docs)
+
+| URL | Date read | What we applied |
+|---|---|---|
+| https://docs.godotengine.org/en/4.7/tutorials/shaders/shader_reference/spatial_shader.html | 2026-12-08 | `CAMERA_POSITION_WORLD` is available in the vertex function and is the midpoint of the two eyes in stereo, so the distance fade of the short waves is the same in both eyes. |
+| https://docs.godotengine.org/en/stable/classes/class_arraymesh.html | 2026-12-08 | Godot uses clockwise winding for front faces; `OceanSurface.build_mesh` writes its triangles clockwise seen from above, like `PlaneMesh`. Checked in the 4.7.2-stable `doc/classes/ArrayMesh.xml`. |
