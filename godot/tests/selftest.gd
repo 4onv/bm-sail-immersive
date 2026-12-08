@@ -14,6 +14,7 @@ func _init() -> void:
 		print("polar ", k, " -> ", "%.2f" % v, " expected ~", c[2], " ", "OK" if good else "FAIL")
 		_ok = _ok and good
 	_ok = _polar_table(p) and _ok
+	_ok = _boat_physics(p) and _ok
 	for f in WeatherStore.list_baked():
 		var s := WeatherStore.new()
 		var loaded := s.load_file(f)
@@ -866,3 +867,198 @@ func _sky_file() -> bool:
 		print("FAIL sky ctex missing")
 		ok = false
 	return ok
+
+## Published polar anchors through BoatPhysics, NaN, lag, wave factor, wind identity.
+## Tolerance on the four published points is 0.35 kn, the same band as the polar table check.
+
+func _boat_physics(polar_table: Polar) -> bool:
+	var ok := true
+	ok = _physics_points(polar_table) and ok
+	ok = _physics_nan(polar_table) and ok
+	ok = _physics_steady(polar_table) and ok
+	ok = _physics_wave(polar_table) and ok
+	ok = _physics_wind(polar_table) and ok
+	ok = _physics_hud() and ok
+	ok = _physics_rejected_peak() and ok
+	return ok
+
+func _physics_points(polar_table: Polar) -> bool:
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var points := {
+		"TWA 90 TWS 11.5": [90.0, 11.5, 7.8, false],
+		"TWA 90 TWS 14": [90.0, 14.0, 8.5, false],
+		"TWA 55 TWS 22.5": [55.0, 22.5, 8.3, true],
+		"TWA 120 TWS 22.5": [120.0, 22.5, 10.0, false],
+	}
+	var ok := true
+	for name in points:
+		var c: Array = points[name]
+		var twa := float(c[0])
+		var tws := float(c[1])
+		var published := float(c[2])
+		var lower_bound: bool = bool(c[3])
+		var out := phys.step({}, twa, tws, 0.0, BoatPhysics.SUBSTEP_S)
+		var got := float(out["speed_kn"])
+		var table := polar_table.speed(twa, tws)
+		var good := is_finite(got) and absf(got - table) < 0.0001
+		good = good and absf(table - published) < 0.35
+		good = good and got <= table + 0.0001
+		if lower_bound:
+			good = good and got >= 8.0
+		print("physics ", name, " -> ", "%.2f" % got, " table ", "%.2f" % table, " published ~", published, " tol 0.35 ", "OK" if good else "FAIL")
+		ok = ok and good
+	return ok
+
+func _physics_nan(polar_table: Polar) -> bool:
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var ok := true
+	var cases := [[NAN, 14.0], [90.0, NAN], [NAN, NAN]]
+	for c in cases:
+		var state := {"speed_kn": 4.0, "remain_s": 0.0}
+		var out := phys.step(state, float(c[0]), float(c[1]), 1.0, BoatPhysics.SUBSTEP_S)
+		var good := is_nan(float(out["speed_kn"])) and is_nan(float(out["heel_deg"])) and is_nan(float(out["leeway_deg"]))
+		good = good and float(out["distance_nm"]) == 0.0
+		good = good and is_nan(float(state["speed_kn"]))
+		print("physics nan twa=", c[0], " tws=", c[1], " ", "OK" if good else "FAIL")
+		ok = ok and good
+	var neg := phys.step({}, 90.0, -3.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var neg_ok := is_nan(float(neg["speed_kn"])) and float(neg["distance_nm"]) == 0.0
+	print("physics negative tws ", "OK" if neg_ok else "FAIL")
+	ok = ok and neg_ok
+	var bare := BoatPhysics.new()
+	bare.polar = Polar.new()
+	var empty := bare.step({}, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var empty_ok := is_nan(float(empty["speed_kn"])) and float(empty["distance_nm"]) == 0.0
+	print("physics empty polar ", "OK" if empty_ok else "FAIL")
+	ok = ok and empty_ok
+	var scale_ok := BoatPhysics.SIM_TIME_SCALE == 1.0
+	var known := phys.step({}, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var spd := float(known["speed_kn"])
+	scale_ok = scale_ok and is_equal_approx(float(known["sim_dt_s"]), BoatPhysics.SUBSTEP_S)
+	scale_ok = scale_ok and is_equal_approx(float(known["distance_nm"]), spd * BoatPhysics.SUBSTEP_S / 3600.0)
+	print("physics sim_time_scale 1 ", "OK" if scale_ok else "FAIL")
+	ok = ok and scale_ok
+	return ok
+
+func _physics_steady(polar_table: Polar) -> bool:
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var state := {"speed_kn": 0.0, "remain_s": 0.0}
+	var first := phys.step(state, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var polar_kn := float(first["polar_kn"])
+	var lag_ok := float(first["speed_kn"]) > 0.0 and float(first["speed_kn"]) < polar_kn
+	var over := float(first["speed_kn"]) > polar_kn + 0.000001
+	for _i in 799:
+		var step := phys.step(state, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+		if float(step["speed_kn"]) > float(step["polar_kn"]) + 0.000001:
+			over = true
+		first = step
+	var steady := absf(float(first["speed_kn"]) - polar_kn * float(first["wave_factor"])) < 0.001
+	steady = steady and is_equal_approx(float(first["wave_factor"]), 1.0)
+	var high := {"speed_kn": 30.0, "remain_s": 0.0}
+	var capped := phys.step(high, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var cap_ok := float(capped["speed_kn"]) <= polar_kn + 0.000001
+	var good := lag_ok and steady and cap_ok and not over
+	print("physics steady hs0 ", "%.3f" % float(first["speed_kn"]), " polar ", "%.3f" % polar_kn, " ", "OK" if good else "FAIL")
+	return good
+
+func _physics_wave(polar_table: Polar) -> bool:
+	BoatPhysics.reset_wave_drag_notice()
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var calm := phys.step({}, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var calm_ok := BoatPhysics.wave_drag_na_count == 0 and is_equal_approx(float(calm["wave_factor"]), 1.0)
+	var miss := phys.step({}, 90.0, 14.0, NAN, BoatPhysics.SUBSTEP_S)
+	var again := phys.step({}, 90.0, 14.0, NAN, BoatPhysics.SUBSTEP_S)
+	var miss_ok := is_equal_approx(float(miss["wave_factor"]), 1.0) and is_equal_approx(float(again["wave_factor"]), 1.0)
+	miss_ok = miss_ok and BoatPhysics.wave_drag_na_count == 1
+	miss_ok = miss_ok and BoatPhysics.wave_drag_na_line == "bmsail: wave drag n/a"
+	var neg := phys.step({}, 90.0, 14.0, -1.0, BoatPhysics.SUBSTEP_S)
+	miss_ok = miss_ok and is_equal_approx(float(neg["wave_factor"]), 1.0) and BoatPhysics.wave_drag_na_count == 1
+	var hs := 2.0
+	var ratio := hs / BoatSpec.LWL_M
+	var expect := 1.0 / (1.0 + BoatPhysics.WAVE_DRAG_K * ratio * ratio)
+	var state := {"speed_kn": 0.0, "remain_s": 0.0}
+	var last := {}
+	var over := false
+	for _i in 800:
+		last = phys.step(state, 90.0, 14.0, hs, BoatPhysics.SUBSTEP_S)
+		if float(last["speed_kn"]) > float(last["polar_kn"]) + 0.000001:
+			over = true
+	var target := float(last["polar_kn"]) * expect
+	var steady := absf(float(last["wave_factor"]) - expect) < 0.000001
+	steady = steady and absf(float(last["speed_kn"]) - target) < 0.001
+	steady = steady and float(last["speed_kn"]) <= float(last["polar_kn"]) + 0.000001
+	var good := calm_ok and miss_ok and steady and not over
+	print("physics wave steady ", "%.3f" % float(last["speed_kn"]), " target ", "%.3f" % target, " ", "OK" if good else "FAIL")
+	return good
+
+func _physics_wind(polar_table: Polar) -> bool:
+	var files := WeatherStore.list_baked()
+	if files.is_empty():
+		print("FAIL physics wind: no baked file")
+		return false
+	var store := WeatherStore.new()
+	if not store.load_file(files[0]):
+		print("FAIL physics wind load")
+		return false
+	var doc := _read_json(files[0])
+	var samples: Array = doc.get("samples", [])
+	if samples.is_empty():
+		print("FAIL physics wind samples")
+		return false
+	var sample: Dictionary = samples[0]
+	var hours: Array = sample["hours"]
+	var baked := NAN
+	var hour_i := -1
+	for i in hours.size():
+		var hour: Dictionary = hours[i]
+		if hour.get("wind_speed_10m") == null:
+			continue
+		baked = float(hour["wind_speed_10m"])
+		hour_i = i
+		break
+	if hour_i < 0 or is_nan(baked):
+		print("FAIL physics wind: no numeric TWS")
+		return false
+	var got := store.at(float(sample["nm"]), float(hour_i), "wind_speed_10m")
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var out := phys.step({}, 90.0, got, 0.0, BoatPhysics.SUBSTEP_S)
+	var direct := polar_table.speed(90.0, baked)
+	# Counterfactual only: the same baked wind plus five percent. Not used as an input.
+	var boosted := polar_table.speed(90.0, baked * (1.0 + 0.05))
+	var good := got == baked
+	good = good and float(out["tws_kn"]) == baked
+	good = good and float(out["tws_kn"]) == got
+	good = good and float(out["polar_kn"]) == direct
+	good = good and (boosted == direct or float(out["polar_kn"]) != boosted)
+	print("physics wind baked=", baked, " store=", got, " polar=", out["polar_kn"], " boosted=", boosted, " ", "OK" if good else "FAIL")
+	return good
+
+func _physics_hud() -> bool:
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var en := BoatPhysics.hud_motion_line("en", NAN, NAN)
+	var fr := BoatPhysics.hud_motion_line("fr", NAN, NAN)
+	var shown := BoatPhysics.hud_motion_line("en", 2.0, -1.5)
+	var frn := BoatPhysics.hud_motion_line("fr", 2.0, 1.0)
+	var good := main_src.find("Vitesse (polaire ESTIMÉE)") >= 0
+	good = good and main_src.find("Speed (ESTIMATED polar)") >= 0
+	good = good and main_src.find("hud_motion_line") >= 0
+	good = good and en == "Heel (ESTIMATED) n/a°  ·  Leeway (ESTIMATED) n/a°"
+	good = good and fr == "Gîte (ESTIMÉE) n/a°  ·  Dérive (ESTIMÉE) n/a°"
+	good = good and shown.find("2.0") >= 0 and shown.find("-1.5") >= 0 and shown.find("ESTIMATED") >= 0
+	good = good and frn.find("Gîte") >= 0 and frn.find("Dérive") >= 0 and frn.find("ESTIMÉE") >= 0
+	print("physics HUD EN/FR ", "OK" if good else "FAIL")
+	if not good:
+		print("en=[", en, "] fr=[", fr, "]")
+	return good
+
+func _physics_rejected_peak() -> bool:
+	var raw := FileAccess.get_file_as_string("res://data/cruising-cat-46-estimate.txt")
+	var needle := "15." + "15"
+	var good := raw.find(needle) < 0
+	print("physics rejected peak absent ", "OK" if good else "FAIL")
+	return good

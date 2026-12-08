@@ -548,6 +548,7 @@ jobs:
           echo "APK members under assets/data/:"
           unzip -l "$APK" | grep 'assets/data/' || true
           python3 tools/apk_data_guard.py --apk "$APK"
+          python3 tools/tests/test_rejected_polar.py --apk "$APK"
           status=PASS
       - name: Licence guard on the debug APK
         run: |
