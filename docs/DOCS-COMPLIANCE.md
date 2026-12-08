@@ -238,3 +238,10 @@ The four `n/a (to confirm)` rows were read again from the versions in Godot tag 
 | https://github.com/godotengine/godot/blob/4.7.2-stable/servers/audio/effects/audio_effect_pitch_shift.cpp | 2026-12-07 | Godot Expat header plus smbPitchShift 1.2 under the Wide Open License. Copyright 1999-2015 Stephan M. Bernsee. Home URL `https://blogs.zynaptiq.com/bernsee`. |
 | https://dspguru.com/wide-open-license/ | 2026-12-07 | WOL template. The permission sentence matches the shipped source. The template's "see" URL is `http://scopeplot.com/dg/wide-open-license`; the shipped source says `https://dspguru.com/wide-open-license/`. No SPDX id. The WOL half stays `n/a (to confirm)`. |
 | https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/json/licenses.json | 2026-12-07 | 745 licences, `releaseDate` 2026-11-25, `licenseListVersion` `4103e93`. No id named WOL, Wide Open License, or Old MIT. `exceptions.json` in the same commit has `Bison-exception-2.2`. |
+
+## PICO-23 ocean (Godot docs)
+
+| URL | Date read | What we applied |
+|---|---|---|
+| https://docs.godotengine.org/en/4.7/tutorials/shaders/shader_reference/spatial_shader.html | 2026-12-08 | `CAMERA_POSITION_WORLD` is available in the vertex function and is the midpoint of the two eyes in stereo, so the distance fade of the short waves is the same in both eyes. |
+| https://docs.godotengine.org/en/stable/classes/class_arraymesh.html | 2026-12-08 | Godot uses clockwise winding for front faces; `OceanSurface.build_mesh` writes its triangles clockwise seen from above, like `PlaneMesh`. Checked in the 4.7.2-stable `doc/classes/ArrayMesh.xml`. |
