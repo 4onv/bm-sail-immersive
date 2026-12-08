@@ -382,9 +382,11 @@ The APK also contains `META-INF/services/kotlinx.coroutines.CoroutineExceptionHa
 
 ## Godot bundled third-party components
 
-These rows are every `COPYRIGHT.txt` stanza for Godot 4.7.2-stable, other than the catch-all `Files: *` engine entry, whose `Files:` path is present as a string inside `lib/arm64-v8a/libgodot_android.so` from the APK above. That binary embeds Godot's copyright string table (file pattern, then copyright holder), and some source paths also appear because the file was compiled in. Version is `n/a` for every row: none of these components has a `META-INF/*.version` file. The licence name is the `License:` field in `COPYRIGHT.txt`. SPDX ids are recorded only where that same file's licence text was read and the identifier is the SPDX id, or where the Expat text is the MIT licence. Otherwise SPDX is `n/a (to confirm)`. Official URL for every row:
+These rows are every `COPYRIGHT.txt` stanza for Godot 4.7.2-stable, other than the catch-all `Files: *` engine entry, whose `Files:` path is present as a string inside `lib/arm64-v8a/libgodot_android.so` from the APK above. That binary embeds Godot's copyright string table (file pattern, then copyright holder), and some source paths also appear because the file was compiled in. Version is `n/a` except on the four rows whose upstream pin is recorded below. None of these components has a `META-INF/*.version` file. The licence name is the `License:` field in `COPYRIGHT.txt`. SPDX ids are recorded only where that same file's licence text was read and the identifier is the SPDX id, or where the Expat text is the MIT licence. Otherwise SPDX is `n/a (to confirm)`. Official URL for every row:
 
 https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt
+
+On 2026-12-07 the four rows whose SPDX field was `n/a (to confirm)` were read again from Godot tag `4.7.2-stable` (`ed1daf0bf001b61586d9930840f2f1394092c079`) and from the upstream tags named in that tag's `thirdparty/README.md`. The debug APK is artifact `bm-sail-immersive-debug-apk` from spike-ci run [47766671452](https://github.com/Berry-Mappemonde/bm-sail-immersive/actions/runs/47766671452) (commit `33ebda6468b6495151c94d68fc3ac4d6fe34dc2a`). `lib/arm64-v8a/libgodot_android.so` in that APK is the official 4.7.2 export template. SPDX texts were compared with the SPDX license list released 2026-11-25 (`licenseListVersion` `4103e93`, 745 licences, 86 exceptions; list commit `cc4fe1ac462bd3ad3c81a07234baf7d9541ee871`). Copyright years were ignored. A SPDX field stays `n/a (to confirm)` when one shipped grant has no identifier on that list.
 
 Full texts of the licence names used by these rows are appended once, decoded from the debian/copyright blocks in that file (one leading space removed, a line that is `.` turned into a blank line).
 
@@ -522,11 +524,15 @@ Full texts of the licence names used by these rows are appended once, decoded fr
 
 - component: `servers/audio/effects/audio_effect_pitch_shift.cpp`
 - inside: `lib/arm64-v8a/libgodot_android.so`
-- version: n/a
+- version: 1.2 (smbPitchShift)
 - licence-name: Expat and WOL
 - spdx: MIT AND n/a (to confirm)
 - copyright: 2014-present Godot Engine contributors; 2007-2014 Juan Linietsky, Ariel Manzur; 1999-2015 Stephan M. Bernsee <s.bernsee [AT] zynaptiq [DOT] com>
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/servers/audio/effects/audio_effect_pitch_shift.cpp
+- url: https://dspguru.com/wide-open-license/
+- url: https://blogs.zynaptiq.com/bernsee
 - url: https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt
+- evidence: WOL is the Wide Open License on Stephan M. Bernsee's `smbPitchShift.cpp` version 1.2, the Short Time Fourier Transform pitch shifter pasted into this Godot file. It is not a separate shared library. The class in `libgodot_android.so` is `AudioEffectPitchShift` (the string `PitchShift` is in that binary). The Godot file header is the Expat grant, SPDX MIT. The third-party block in the same file is labelled `VERSION: 1.2` and `HOME URL: https://blogs.zynaptiq.com/bernsee`, copyright 1999-2015 Stephan M. Bernsee, then the WOL grant. Read 2026-12-07. The permission sentence matches the template at https://dspguru.com/wide-open-license/. That page's "see" URL is `http://scopeplot.com/dg/wide-open-license`; the shipped source says `https://dspguru.com/wide-open-license/`. A search of the SPDX `text/` directory at the commit above found no "Wide Open License", so the WOL half stays `n/a (to confirm)`. The grant allows use, copy, modify, distribute and sell for any purpose if the copyright notice and the licence appear in all source copies. That is compatible with distributing this APK. The notice is in this file, and the APK already contains `The Wide Open License (WOL)` and `dspguru`.
 
 ### NVidia's FXAA 3.11, simplified by Simon Rodriguez
 
@@ -832,11 +838,26 @@ Full texts of the licence names used by these rows are appended once, decoded fr
 
 - component: `thirdparty/glslang/*`
 - inside: `lib/arm64-v8a/libgodot_android.so`
-- version: n/a
+- version: 16.1.0 (Khronos tag vulkan-sdk-1.4.335.0)
 - licence-name: glslang
 - spdx: n/a (to confirm)
 - copyright: 2015-2020, Google, Inc.; 2014-2020, The Khronos Group Inc; 2002, NVIDIA Corporation.
-- url: https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/README.md
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/LICENSE.txt
+- url: https://github.com/KhronosGroup/glslang/blob/b5782e52ee2f7b3e40bb9c80d15b47016e008bc9/LICENSE.txt
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/glslang/build_info.h
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/glslang/MachineIndependent/gl_types.h
+- url: https://spdx.org/licenses/BSD-3-Clause.html
+- url: https://spdx.org/licenses/Apache-2.0.html
+- url: https://spdx.org/licenses/MIT-Khronos-old.html
+- url: https://spdx.org/licenses/AML-glslang.html
+- url: https://spdx.org/licenses/GPL-3.0-or-later.html
+- url: https://spdx.org/licenses/Bison-exception-2.2.html
+- evidence: Godot 4.7.2-stable `thirdparty/README.md` pins glslang at vulkan-sdk-1.4.335.0, commit `b5782e52ee2f7b3e40bb9c80d15b47016e008bc9`. That tag's commit is that hash. `glslang/build_info.h` in the Godot tree defines `GLSLANG_VERSION_MAJOR` 16, `MINOR` 1, `PATCH` 0. Godot's `thirdparty/glslang/LICENSE.txt` is byte-identical to upstream `LICENSE.txt` at that commit. Both were read 2026-12-07. The ASCII literals `16.1.0` and `vulkan-sdk-1.4.335` are not in `libgodot_android.so`. The binary does contain `thirdparty/glslang/*`, `unknown glslang binary operation`, and the NVIDIA and Bison sentences from Godot's embedded copyright text. Godot extracts `glslang/` (not `HLSL` or `ExtensionHeaders`) and `SPIRV/`, and drops the C interface. `glslang/OSDependent/Web/glslang.pre.js` and `glslang.after.js` have no licence header and are not strings in `libgodot_android.so`.
+- evidence: Shipped grants that match the SPDX list: BSD-3-Clause on the source files whose header has the three BSD conditions (85 files, including the preprocessor and `build_info.h`; copyright lines name 3Dlabs Inc. Ltd., LunarG, Google, and The Khronos Group). Apache-2.0 on `SPIRV/bitutils.h` and `SPIRV/hex_float.h`. MIT-Khronos-old on nine Khronos headers: `SPIRV/GLSL.std.450.h`, `GLSL.ext.AMD.h`, `GLSL.ext.ARM.h`, `GLSL.ext.EXT.h`, `GLSL.ext.KHR.h`, `GLSL.ext.NV.h`, `GLSL.ext.QCOM.h`, `NonSemanticShaderDebugInfo100.h`, and `NonSemanticDebugPrintf.h`. The grant matches https://spdx.org/licenses/MIT-Khronos-old.html. `NonSemanticDebugPrintf.h` wraps lines and writes `FROM, OUT` with a space. The other eight headers match the list text, including `FROM,OUT`. AML-glslang on the NVIDIA notice inside the seven `glslang/MachineIndependent/preprocessor/Pp*` files. That notice is byte-for-byte the SPDX AML-glslang text, and it is already quoted under "Licence text: glslang". `glslang_tab.cpp` and `glslang_tab.cpp.h` are Bison 3.8.2 output: GPL-3.0-or-later with the exception text that matches SPDX Bison-exception-2.2. `LICENSE.txt` also prints a BSD-2-Clause block and an Expat MIT block for "Copyright 2020 The Khronos Group Inc"; no extracted source file carries only that BSD-2-Clause grant, and the Khronos headers are MIT-Khronos-old rather than Expat.
+- evidence: `glslang/MachineIndependent/gl_types.h` is included by `reflection.cpp`, `iomapper.cpp`, and `LiveTraverser.h`. Its grant is permissive and uses the defined term "Materials", with `and/or` where SPDX MIT says `and`, and it does not contain the MIT-Khronos-old "MODIFICATIONS TO THIS FILE" paragraph. It matches neither SPDX MIT nor MIT-Khronos-old. The header is quoted below. Because that one grant has no SPDX id, this row stays `n/a (to confirm)`.
+- evidence: APK distribution is allowed. BSD-3-Clause, Apache-2.0, and MIT-Khronos-old permit binary distribution if their notices are kept. AML-glslang says NVIDIA grants a personal, non-exclusive licence to use, reproduce, modify, and redistribute in source and binary forms, if the NVIDIA notice is kept in the redistribution. The Bison exception says a larger work that contains the parser skeleton may be distributed under terms of your choice when the work is not itself a parser generator. This APK is not a parser generator, so the GPL-3.0 skeleton does not make the APK a GPL work. The notices are in this file.
 
 ### Graphite engine
 
@@ -862,21 +883,54 @@ Full texts of the licence names used by these rows are appended once, decoded fr
 
 - component: `thirdparty/harfbuzz/*`
 - inside: `lib/arm64-v8a/libgodot_android.so`
-- version: n/a
+- version: 14.2.0
 - licence-name: HarfBuzz
-- spdx: n/a (to confirm)
-- copyright: 2010-2022, Google, Inc.; 2015-2020, Ebrahim Byagowi; 2019,2020, Facebook, Inc.; 2012, 2015, Mozilla Foundation; 2011, Codethink Limited; 2008, 2010, Nokia Corporation and/or its subsidiary(-ies); 2009, Keith Stribley; 2011, Martin Hosken and SIL International; 2007, Chris Wilson; 2005-2006, 2020-2023, Behdad Esfahbod; 2004, 2007-2010, 2013, 2021-2023, Red Hat, Inc.; 1998-2005, David Turner and Werner Lemberg; 2016, Igalia, S.L.; 2022, Matthias Clasen; 2018, 2021, Khaled Hosny; 2018-2020, Adobe, Inc.; 2013-2015, Alexei Podtelezhnikov
-- url: https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt
+- spdx: ISC AND MIT-Modern-Variant AND Unicode-3.0
+- copyright: the copyright lines of `thirdparty/harfbuzz/COPYING` (quoted below); `src/hb-ucd.cc` adds Copyright (C) 2012 Grigori Goronzy
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/README.md
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/COPYING
+- url: https://github.com/harfbuzz/harfbuzz/blob/14.2.0/COPYING
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/src/hb-version.h
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/src/hb-ucd.cc
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/src/hb-ucd-table.hh
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/src/hb-unicode-emoji-table.hh
+- url: https://www.unicode.org/copyright.html
+- url: https://www.unicode.org/license.txt
+- url: https://spdx.org/licenses/MIT-Modern-Variant.html
+- url: https://spdx.org/licenses/ISC.html
+- url: https://spdx.org/licenses/Unicode-3.0.html
+- evidence: Godot 4.7.2-stable `thirdparty/README.md` pins HarfBuzz 14.2.0, commit `b0ffab42d473eb380ad0fcf42730e0f1868cbc97`. Annotated tag `14.2.0` peels to that commit. `src/hb-version.h` defines `HB_VERSION_STRING` `"14.2.0"`. Godot's `thirdparty/harfbuzz/COPYING` is byte-identical to upstream `COPYING` at that commit. Both were read 2026-12-07. The string `14.2.0` is not in `libgodot_android.so`. The binary does contain `thirdparty/harfbuzz/*` and `HarfBuzz is licensed under the so-called "Old MIT" license`.
+- evidence: The three permission paragraphs in `COPYING`, and the same paragraphs at the top of the vendored sources, are SPDX MIT-Modern-Variant (https://spdx.org/licenses/MIT-Modern-Variant.html). HarfBuzz calls that text the "Old MIT" licence. It is not SPDX MIT: SPDX MIT begins "Permission is hereby granted, free of charge, to any person obtaining a copy". Godot's README line "License: MIT" is the upstream shorthand, not the SPDX identifier. `src/hb-ucd.cc` is SPDX ISC (the grant matches https://spdx.org/licenses/ISC.html; copyright 2012 Grigori Goronzy). `src/hb-ucd-table.hh` says it was generated from Unicode 17.0.0. `src/hb-unicode-emoji-table.hh` quotes emoji-data.txt dated 2025-07-25, Unicode 17.0, and points at https://www.unicode.org/terms_of_use.html. That URL and https://www.unicode.org/copyright.html are the same page, read 2026-12-07. Section 3(c) says Unicode Data Files and Unicode Software are under the Unicode License v3 unless a file says otherwise. https://www.unicode.org/license.txt, read the same day, is that v3 text and matches SPDX Unicode-3.0 aside from the copyright-year line. No other permission grant appears in the vendored `.h`, `.hh`, or `.cc` files. `src/hb-outline.cc` says the FreeType embolden port was relicensed under the HarfBuzz licence with permission from the FreeType authors, so that function is MIT-Modern-Variant, not FTL.
+- evidence: MIT-Modern-Variant requires the copyright notice and the following two paragraphs in all copies. ISC requires its copyright and permission notice in all copies. Unicode-3.0 requires its notice with all copies or in associated documentation. Those texts are below. All three allow distributing this APK with that attribution. There is no strong copyleft in the vendored tree.
 
 ### International Components for Unicode
 
 - component: `thirdparty/icu4c/*`
 - inside: `lib/arm64-v8a/libgodot_android.so`
-- version: n/a
+- version: 78.3
 - licence-name: Unicode
-- spdx: n/a (to confirm)
-- copyright: 2016-2024, Unicode, Inc.
-- url: https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt
+- spdx: Unicode-3.0 AND BSD-2-Clause AND BSD-3-Clause AND NAIST-2003
+- copyright: 2016-2025, Unicode, Inc., and the dictionary copyright lines quoted below
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/README.md
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/icu4c/LICENSE
+- url: https://github.com/unicode-org/icu/blob/release-78.3/LICENSE
+- url: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/icu4c/common/unicode/uvernum.h
+- url: https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/cjdict.txt
+- url: https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/laodict.txt
+- url: https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/burmesedict.txt
+- url: https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/khmerdict.txt
+- url: https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/thaidict.txt
+- url: https://www.unicode.org/copyright.html
+- url: https://www.unicode.org/license.txt
+- url: https://spdx.org/licenses/Unicode-3.0.html
+- url: https://spdx.org/licenses/BSD-2-Clause.html
+- url: https://spdx.org/licenses/BSD-3-Clause.html
+- url: https://spdx.org/licenses/NAIST-2003.html
+- url: https://www.rfc-editor.org/rfc/rfc6557#section-7
+- evidence: Godot 4.7.2-stable `thirdparty/README.md` pins ICU 78.3, commit `21d1eb0f306e1141c10931e914dfc038c06121da`. Tag `release-78.3` is that commit. `common/unicode/uvernum.h` defines `U_ICU_VERSION` `"78.3"`. Godot's `thirdparty/icu4c/LICENSE` is byte-identical to the upstream root `LICENSE` at that tag. Both were read 2026-12-07. The file begins with Unicode License v3 and the line `SPDX-License-Identifier: Unicode-3.0`. The grant matches https://spdx.org/licenses/Unicode-3.0.html and https://www.unicode.org/license.txt (read the same day) aside from the copyright-year line: the shipped file says 2016-2025, the SPDX template says 1991-2023, and unicode.org/license.txt said 1991-2026. Every vendored `.h`, `.cpp`, and `.c` file (432 files) points at https://www.unicode.org/copyright.html. That page, read 2026-12-07, says in section 3(c) that Unicode Data Files and Unicode Software are under Unicode License v3 unless a file says otherwise. The ASCII literal `78.3` is not in `libgodot_android.so`. The binary does contain `thirdparty/icu4c/*`, `icudt78l`, and `icudt_godot.dat`.
+- evidence: `thirdparty/icu4c/icudt_godot.dat` in that tag contains `icudt78l/brkitr/cjdict.dict`, `laodict.dict`, `burmesedict.dict`, `khmerdict.dict`, `thaidict.dict`, and `icudt78l/zoneinfo64.res`. Those names were not found as plaintext inside `libgodot_android.so`; the dat is the file the 4.7.2 template embeds, and the loader strings above are in the binary. The cjdict header says CC-CEDICT words were removed because CC-BY-SA is not compatible with ICU's licence, so that share-alike set is not in the dictionary. The notices copied below are the shipped LICENSE sections for those dictionaries and for the time zone database. Lao is the two-clause BSD grant (no endorsement clause): BSD-2-Clause. The Google, Libtabe, Academia Sinica, and Burmese grants have the endorsement clause: BSD-3-Clause. The IPADIC block contains every line of SPDX NAIST-2003, including the ICOT no-warranty paragraphs that are part of that identifier. Khmer and Thai dictionary headers, read at tag `release-78.3`, have the Unicode copyright line, an IBM "All Rights Reserved" line, and no separate grant; the Unicode copyright page puts those data files under Unicode License v3. The time zone section quotes BCP 175 / RFC 6557 section 7: the TZ database is in the public domain.
+- evidence: The same LICENSE file also reprints "ICU License - ICU 1.8.1 to ICU 57.1". That older grant is SPDX `ICU` (https://spdx.org/licenses/ICU.html). It is not in the expression above because the 78.3 headers point at the Unicode copyright page instead. The LICENSE also has notices for `aclocal.m4` and `config.guess` (GPL-2.0 and GPL-3.0, each with an Autoconf exception), `vendor/json` (MIT), `install-sh`, and `sorttable.js` (ICU4J only). Those paths are not in Godot's `thirdparty/icu4c` tree. Godot copies `common/`, a few `i18n` spoofing files, `LICENSE`, and `icudt_godot.dat`. Double-conversion is named in the LICENSE and is not a file in that tree.
+- evidence: Unicode-3.0, BSD-2-Clause, BSD-3-Clause, and NAIST-2003 all allow distributing this APK if the notices below are kept. None of them is strong copyleft. The GPL build scripts named in the upstream LICENSE are not in this APK.
 
 ### Jolt Physics
 
@@ -2387,26 +2441,30 @@ Our home page can be found at
 
 ### Licence text: HarfBuzz
 
-Source: https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt
+Source: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/COPYING (byte-identical to https://github.com/harfbuzz/harfbuzz/blob/14.2.0/COPYING, read 2026-12-07). The three permission paragraphs are SPDX MIT-Modern-Variant.
 
 ```
 HarfBuzz is licensed under the so-called "Old MIT" license.  Details follow.
 For parts of HarfBuzz that are licensed under different licenses see individual
 files names COPYING in subdirectories where applicable.
 
-Copyright (C) 2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020  Google, Inc.
-Copyright (C) 2018,2019,2020  Ebrahim Byagowi
-Copyright (C) 2019,2020  Facebook, Inc.
-Copyright (C) 2012  Mozilla Foundation
-Copyright (C) 2011  Codethink Limited
-Copyright (C) 2008,2010  Nokia Corporation and/or its subsidiary(-ies)
-Copyright (C) 2009  Keith Stribley
-Copyright (C) 2009  Martin Hosken and SIL International
-Copyright (C) 2007  Chris Wilson
-Copyright (C) 2005,2006,2020,2021  Behdad Esfahbod
-Copyright (C) 2005  David Turner
-Copyright (C) 2004,2007,2008,2009,2010  Red Hat, Inc.
-Copyright (C) 1998-2004  David Turner and Werner Lemberg
+Copyright © 2010-2022  Google, Inc.
+Copyright © 2015-2020  Ebrahim Byagowi
+Copyright © 2019,2020  Facebook, Inc.
+Copyright © 2012,2015  Mozilla Foundation
+Copyright © 2011  Codethink Limited
+Copyright © 2008,2010  Nokia Corporation and/or its subsidiary(-ies)
+Copyright © 2009  Keith Stribley
+Copyright © 2011  Martin Hosken and SIL International
+Copyright © 2007  Chris Wilson
+Copyright © 2005,2006,2020,2021,2022,2023  Behdad Esfahbod
+Copyright © 2004,2007,2008,2009,2010,2013,2021,2022,2023  Red Hat, Inc.
+Copyright © 1998-2005  David Turner and Werner Lemberg
+Copyright © 2016  Igalia S.L.
+Copyright © 2022  Matthias Clasen
+Copyright © 2018,2021  Khaled Hosny
+Copyright © 2018,2019,2020  Adobe, Inc
+Copyright © 2013-2015  Alexei Podtelezhnikov
 
 For full copyright notices consult the individual files in the package.
 
@@ -2428,6 +2486,28 @@ BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
 FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
 ON AN "AS IS" BASIS, AND THE COPYRIGHT HOLDER HAS NO OBLIGATION TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+```
+
+### Licence text: ISC
+
+Source: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/src/hb-ucd.cc (read 2026-12-07). The grant matches https://spdx.org/licenses/ISC.html.
+
+```
+/*
+ * Copyright (C) 2012 Grigori Goronzy <greg@kinoho.net>
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
 ```
 
 ### Licence text: IJG
@@ -2962,42 +3042,389 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE.
 
 ### Licence text: Unicode
 
-Source: https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt
+Source: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/icu4c/LICENSE (byte-identical to https://github.com/unicode-org/icu/blob/release-78.3/LICENSE, read 2026-12-07). This is Unicode License v3. The grant matches https://spdx.org/licenses/Unicode-3.0.html and https://www.unicode.org/license.txt aside from the copyright-year line. The previous notice in this section was the older "ICU 58 and later" summary from Godot `COPYRIGHT.txt`. That summary is not the licence of ICU 78.3.
 
 ```
-COPYRIGHT AND PERMISSION NOTICE (ICU 58 and later)
+UNICODE LICENSE V3
 
-Copyright (C) 1991-2020 Unicode, Inc. All rights reserved.
-Distributed under the Terms of Use in https://www.unicode.org/copyright.html.
+COPYRIGHT AND PERMISSION NOTICE
 
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of the Unicode data files and any associated documentation
-(the "Data Files") or Unicode software and any associated documentation
-(the "Software") to deal in the Data Files or Software
-without restriction, including without limitation the rights to use,
-copy, modify, merge, publish, distribute, and/or sell copies of
-the Data Files or Software, and to permit persons to whom the Data Files
-or Software are furnished to do so, provided that either
-(a) this copyright and permission notice appear with all copies
-of the Data Files or Software, or
-(b) this copyright and permission notice appear in associated
-Documentation.
+Copyright © 2016-2025 Unicode, Inc.
 
-THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
-WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT OF THIRD PARTY RIGHTS.
-IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS
-NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL
-DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
-DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
-PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
 
-Except as contained in this notice, the name of a copyright holder
-shall not be used in advertising or otherwise to promote the sale,
-use or other dealings in these Data Files or Software without prior
-written authorization of the copyright holder.
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+```
+
+### Licence text: ICU 78.3 shipped data notices
+
+Verbatim from the same `thirdparty/icu4c/LICENSE`, starting at the Chinese/Japanese dictionary and stopping before the Google double-conversion notice. Double-conversion, nlohmann/json, `aclocal.m4`, `config.guess`, `install-sh`, and `sorttable.js` are named later in that file and are not files in Godot's `thirdparty/icu4c` tree, so they are not copied here. Khmer and Thai dictionaries are in `icudt_godot.dat` and have no separate block in this LICENSE. Their upstream headers, read 2026-12-07, are:
+
+```
+# Copyright (C) 2016 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+# Copyright (c) 2011-2015 International Business Machines Corporation
+# and others. All Rights Reserved.
+```
+
+from https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/khmerdict.txt, and
+
+```
+# Copyright (C) 2016 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+# Copyright (c) 2006-2015 International Business Machines Corporation,
+# Apple Inc., and others. All Rights Reserved.
+```
+
+from https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/thaidict.txt. https://www.unicode.org/copyright.html section 3(c) puts those data files under Unicode License v3.
+
+```
+Chinese/Japanese Word Break Dictionary Data (cjdict.txt)
+
+ #     The Google Chrome software developed by Google is licensed under
+ # the BSD license. Other software included in this distribution is
+ # provided under other licenses, as set forth below.
+ #
+ #  The BSD License
+ #  http://opensource.org/licenses/bsd-license.php
+ #  Copyright (C) 2006-2008, Google Inc.
+ #
+ #  All rights reserved.
+ #
+ #  Redistribution and use in source and binary forms, with or without
+ # modification, are permitted provided that the following conditions are met:
+ #
+ #  Redistributions of source code must retain the above copyright notice,
+ # this list of conditions and the following disclaimer.
+ #  Redistributions in binary form must reproduce the above
+ # copyright notice, this list of conditions and the following
+ # disclaimer in the documentation and/or other materials provided with
+ # the distribution.
+ #  Neither the name of  Google Inc. nor the names of its
+ # contributors may be used to endorse or promote products derived from
+ # this software without specific prior written permission.
+ #
+ #
+ #  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+ # CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ # INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ # MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ # DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+ # LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ # CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ # SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+ # BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+ # LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+ # NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ #
+ #
+ #  The word list in cjdict.txt are generated by combining three word lists
+ # listed below with further processing for compound word breaking. The
+ # frequency is generated with an iterative training against Google web
+ # corpora.
+ #
+ #  * Libtabe (Chinese)
+ #    - https://sourceforge.net/project/?group_id=1519
+ #    - Its license terms and conditions are shown below.
+ #
+ #  * IPADIC (Japanese)
+ #    - http://chasen.aist-nara.ac.jp/chasen/distribution.html
+ #    - Its license terms and conditions are shown below.
+ #
+ #  ---------COPYING.libtabe ---- BEGIN--------------------
+ #
+ #  /*
+ #   * Copyright (c) 1999 TaBE Project.
+ #   * Copyright (c) 1999 Pai-Hsiang Hsiao.
+ #   * All rights reserved.
+ #   *
+ #   * Redistribution and use in source and binary forms, with or without
+ #   * modification, are permitted provided that the following conditions
+ #   * are met:
+ #   *
+ #   * . Redistributions of source code must retain the above copyright
+ #   *   notice, this list of conditions and the following disclaimer.
+ #   * . Redistributions in binary form must reproduce the above copyright
+ #   *   notice, this list of conditions and the following disclaimer in
+ #   *   the documentation and/or other materials provided with the
+ #   *   distribution.
+ #   * . Neither the name of the TaBE Project nor the names of its
+ #   *   contributors may be used to endorse or promote products derived
+ #   *   from this software without specific prior written permission.
+ #   *
+ #   * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ #   * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ #   * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+ #   * FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ #   * REGENTS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+ #   * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ #   * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ #   * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ #   * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+ #   * STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ #   * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+ #   * OF THE POSSIBILITY OF SUCH DAMAGE.
+ #   */
+ #
+ #  /*
+ #   * Copyright (c) 1999 Computer Systems and Communication Lab,
+ #   *                    Institute of Information Science, Academia
+ #       *                    Sinica. All rights reserved.
+ #   *
+ #   * Redistribution and use in source and binary forms, with or without
+ #   * modification, are permitted provided that the following conditions
+ #   * are met:
+ #   *
+ #   * . Redistributions of source code must retain the above copyright
+ #   *   notice, this list of conditions and the following disclaimer.
+ #   * . Redistributions in binary form must reproduce the above copyright
+ #   *   notice, this list of conditions and the following disclaimer in
+ #   *   the documentation and/or other materials provided with the
+ #   *   distribution.
+ #   * . Neither the name of the Computer Systems and Communication Lab
+ #   *   nor the names of its contributors may be used to endorse or
+ #   *   promote products derived from this software without specific
+ #   *   prior written permission.
+ #   *
+ #   * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ #   * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ #   * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+ #   * FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ #   * REGENTS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+ #   * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ #   * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ #   * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ #   * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+ #   * STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ #   * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+ #   * OF THE POSSIBILITY OF SUCH DAMAGE.
+ #   */
+ #
+ #  Copyright 1996 Chih-Hao Tsai @ Beckman Institute,
+ #      University of Illinois
+ #  c-tsai4@uiuc.edu  http://casper.beckman.uiuc.edu/~c-tsai4
+ #
+ #  ---------------COPYING.libtabe-----END--------------------------------
+ #
+ #
+ #  ---------------COPYING.ipadic-----BEGIN-------------------------------
+ #
+ #  Copyright 2000, 2001, 2002, 2003 Nara Institute of Science
+ #  and Technology.  All Rights Reserved.
+ #
+ #  Use, reproduction, and distribution of this software is permitted.
+ #  Any copy of this software, whether in its original form or modified,
+ #  must include both the above copyright notice and the following
+ #  paragraphs.
+ #
+ #  Nara Institute of Science and Technology (NAIST),
+ #  the copyright holders, disclaims all warranties with regard to this
+ #  software, including all implied warranties of merchantability and
+ #  fitness, in no event shall NAIST be liable for
+ #  any special, indirect or consequential damages or any damages
+ #  whatsoever resulting from loss of use, data or profits, whether in an
+ #  action of contract, negligence or other tortuous action, arising out
+ #  of or in connection with the use or performance of this software.
+ #
+ #  A large portion of the dictionary entries
+ #  originate from ICOT Free Software.  The following conditions for ICOT
+ #  Free Software applies to the current dictionary as well.
+ #
+ #  Each User may also freely distribute the Program, whether in its
+ #  original form or modified, to any third party or parties, PROVIDED
+ #  that the provisions of Section 3 ("NO WARRANTY") will ALWAYS appear
+ #  on, or be attached to, the Program, which is distributed substantially
+ #  in the same form as set out herein and that such intended
+ #  distribution, if actually made, will neither violate or otherwise
+ #  contravene any of the laws and regulations of the countries having
+ #  jurisdiction over the User or the intended distribution itself.
+ #
+ #  NO WARRANTY
+ #
+ #  The program was produced on an experimental basis in the course of the
+ #  research and development conducted during the project and is provided
+ #  to users as so produced on an experimental basis.  Accordingly, the
+ #  program is provided without any warranty whatsoever, whether express,
+ #  implied, statutory or otherwise.  The term "warranty" used herein
+ #  includes, but is not limited to, any warranty of the quality,
+ #  performance, merchantability and fitness for a particular purpose of
+ #  the program and the nonexistence of any infringement or violation of
+ #  any right of any third party.
+ #
+ #  Each user of the program will agree and understand, and be deemed to
+ #  have agreed and understood, that there is no warranty whatsoever for
+ #  the program and, accordingly, the entire risk arising from or
+ #  otherwise connected with the program is assumed by the user.
+ #
+ #  Therefore, neither ICOT, the copyright holder, or any other
+ #  organization that participated in or was otherwise related to the
+ #  development of the program and their respective officials, directors,
+ #  officers and other employees shall be held liable for any and all
+ #  damages, including, without limitation, general, special, incidental
+ #  and consequential damages, arising out of or otherwise in connection
+ #  with the use or inability to use the program or any product, material
+ #  or result produced or otherwise obtained by using the program,
+ #  regardless of whether they have been advised of, or otherwise had
+ #  knowledge of, the possibility of such damages at any time during the
+ #  project or thereafter.  Each user will be deemed to have agreed to the
+ #  foregoing by his or her commencement of use of the program.  The term
+ #  "use" as used herein includes, but is not limited to, the use,
+ #  modification, copying and distribution of the program and the
+ #  production of secondary products from the program.
+ #
+ #  In the case where the program, whether in its original form or
+ #  modified, was distributed or delivered to or received by a user from
+ #  any person, organization or entity other than ICOT, unless it makes or
+ #  grants independently of ICOT any specific warranty to the user in
+ #  writing, such person, organization or entity, will also be exempted
+ #  from and not be held liable to the user for any such damages as noted
+ #  above as far as the program is concerned.
+ #
+ #  ---------------COPYING.ipadic-----END----------------------------------
+
+----------------------------------------------------------------------
+
+Lao Word Break Dictionary Data (laodict.txt)
+
+ # Copyright (C) 2016 and later: Unicode, Inc. and others.
+ # License & terms of use: http://www.unicode.org/copyright.html
+ # Copyright (c) 2015 International Business Machines Corporation
+ # and others. All Rights Reserved.
+ #
+ # Project: https://github.com/rober42539/lao-dictionary
+ # Dictionary: https://github.com/rober42539/lao-dictionary/laodict.txt
+ # License: https://github.com/rober42539/lao-dictionary/LICENSE.txt
+ #          (copied below)
+ #
+ #	This file is derived from the above dictionary version of Nov 22, 2020
+ #  ----------------------------------------------------------------------
+ #  Copyright (C) 2013 Brian Eugene Wilson, Robert Martin Campbell.
+ #  All rights reserved.
+ #
+ #  Redistribution and use in source and binary forms, with or without
+ #  modification, are permitted provided that the following conditions are met:
+ #
+ #  Redistributions of source code must retain the above copyright notice, this
+ #  list of conditions and the following disclaimer. Redistributions in binary
+ #  form must reproduce the above copyright notice, this list of conditions and
+ #  the following disclaimer in the documentation and/or other materials
+ #  provided with the distribution.
+ #
+ # THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ # "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ # LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+ # FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ # COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+ # INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ # (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ # SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ # HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+ # STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+ # OF THE POSSIBILITY OF SUCH DAMAGE.
+ #  --------------------------------------------------------------------------
+
+----------------------------------------------------------------------
+
+Burmese Word Break Dictionary Data (burmesedict.txt)
+
+ #  Copyright (c) 2014 International Business Machines Corporation
+ #  and others. All Rights Reserved.
+ #
+ #  This list is part of a project hosted at:
+ #    github.com/kanyawtech/myanmar-karen-word-lists
+ #
+ #  --------------------------------------------------------------------------
+ #  Copyright (c) 2013, LeRoy Benjamin Sharon
+ #  All rights reserved.
+ #
+ #  Redistribution and use in source and binary forms, with or without
+ #  modification, are permitted provided that the following conditions
+ #  are met: Redistributions of source code must retain the above
+ #  copyright notice, this list of conditions and the following
+ #  disclaimer.  Redistributions in binary form must reproduce the
+ #  above copyright notice, this list of conditions and the following
+ #  disclaimer in the documentation and/or other materials provided
+ #  with the distribution.
+ #
+ #    Neither the name Myanmar Karen Word Lists, nor the names of its
+ #    contributors may be used to endorse or promote products derived
+ #    from this software without specific prior written permission.
+ #
+ #  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+ #  CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ #  INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ #  MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ #  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS
+ #  BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ #  EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+ #  TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ #  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ #  ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+ #  TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
+ #  THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ #  SUCH DAMAGE.
+ #  --------------------------------------------------------------------------
+
+----------------------------------------------------------------------
+
+Time Zone Database
+
+  ICU uses the public domain data and code derived from Time Zone
+Database for its time zone support. The ownership of the TZ database
+is explained in BCP 175: Procedure for Maintaining the Time Zone
+Database section 7.
+
+ # 7.  Database Ownership
+ #
+ #    The TZ database itself is not an IETF Contribution or an IETF
+ #    document.  Rather it is a pre-existing and regularly updated work
+ #    that is in the public domain, and is intended to remain in the
+ #    public domain.  Therefore, BCPs 78 [RFC5378] and 79 [RFC3979] do
+ #    not apply to the TZ Database or contributions that individuals make
+ #    to it.  Should any claims be made and substantiated against the TZ
+ #    Database, the organization that is providing the IANA
+ #    Considerations defined in this RFC, under the memorandum of
+ #    understanding with the IETF, currently ICANN, may act in accordance
+ #    with all competent court orders.  No ownership claims will be made
+ #    by ICANN or the IETF Trust on the database or the code.  Any person
+ #    making a contribution to the database or code waives all rights to
+ #    future claims in that contribution or in the TZ Database.
+
+----------------------------------------------------------------------
 ```
 
 ### Licence text: Unlicense
@@ -3033,7 +3460,7 @@ For more information, please refer to <https://unlicense.org/>
 
 ### Licence text: WOL
 
-Source: https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt
+Source: the third-party block in https://github.com/godotengine/godot/blob/4.7.2-stable/servers/audio/effects/audio_effect_pitch_shift.cpp (smbPitchShift 1.2, read 2026-12-07). The same permission sentence is the template at https://dspguru.com/wide-open-license/. SPDX has no identifier for this text.
 
 ```
 The Wide Open License (WOL)
@@ -3238,6 +3665,65 @@ OUT OF THE USE, REPRODUCTION, MODIFICATION AND/OR DISTRIBUTION OF THE
 NVIDIA SOFTWARE, HOWEVER CAUSED AND WHETHER UNDER THEORY OF CONTRACT,
 TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
 NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Licence text: MIT-Khronos-old
+
+Source: https://spdx.org/licenses/MIT-Khronos-old.html (SPDX list text, read 2026-12-07). The shipped headers are `thirdparty/glslang/SPIRV/GLSL.std.450.h`, `GLSL.ext.AMD.h`, `GLSL.ext.ARM.h`, `GLSL.ext.EXT.h`, `GLSL.ext.KHR.h`, `GLSL.ext.NV.h`, `GLSL.ext.QCOM.h`, `NonSemanticShaderDebugInfo100.h`, and `NonSemanticDebugPrintf.h` at https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/SPIRV/GLSL.std.450.h. Copyright years in those files differ. `NonSemanticDebugPrintf.h` wraps lines and writes `FROM, OUT` with a space. The grant is this text.
+
+```
+Copyright (c) 2014-2020 The Khronos Group Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and/or associated documentation files (the "Materials"),
+to deal in the Materials without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Materials, and to permit persons to whom the
+Materials are furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Materials.
+
+MODIFICATIONS TO THIS FILE MAY MEAN IT NO LONGER ACCURATELY REFLECTS KHRONOS
+STANDARDS. THE UNMODIFIED, NORMATIVE VERSIONS OF KHRONOS SPECIFICATIONS AND
+HEADER INFORMATION ARE LOCATED AT https://www.khronos.org/registry/
+
+THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM,OUT OF OR IN CONNECTION WITH THE MATERIALS OR THE USE OR OTHER DEALINGS
+IN THE MATERIALS.
+```
+
+### Licence text: gl_types.h
+
+Source: https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/glslang/MachineIndependent/gl_types.h (read 2026-12-07). Included by `reflection.cpp`, `iomapper.cpp`, and `LiveTraverser.h`. No SPDX identifier on the list read the same day matches this grant. It is permissive: it allows use, copy, modify, merge, publish, distribute, sublicense, and sale, if this notice is kept.
+
+```
+/*
+** Copyright (c) 2013 The Khronos Group Inc.
+**
+** Permission is hereby granted, free of charge, to any person obtaining a
+** copy of this software and/or associated documentation files (the
+** "Materials"), to deal in the Materials without restriction, including
+** without limitation the rights to use, copy, modify, merge, publish,
+** distribute, sublicense, and/or sell copies of the Materials, and to
+** permit persons to whom the Materials are furnished to do so, subject to
+** the following conditions:
+**
+** The above copyright notice and this permission notice shall be included
+** in all copies or substantial portions of the Materials.
+**
+** THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+** EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+** MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+** IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+** CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+** TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+** MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
+*/
 ```
 
 ### Licence text: Android NDK r29 NOTICE

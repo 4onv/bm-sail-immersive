@@ -198,6 +198,47 @@ Pages opened for `godot/scripts/boat_physics.gd` and the heel added in `main.gd`
 | https://docs.godotengine.org/en/4.7/classes/class_node3d.html | 2026-12-08 | `rotation` is Euler angles in radians in parent space. `rotation.z` is roll about the local Z axis. Methods that take angles use radians. `main.gd` adds `deg_to_rad(heel_deg)` to the boat node's existing `rotation.z` after the wave roll. `BoatPhysics` does not set a transform. |
 | https://docs.godotengine.org/en/4.7/classes/class_@globalscope.html | 2026-12-08 | `exp(x)` is the natural exponential, used by the speed lag as `exp(-h / SPEED_LAG_S)`. `is_nan` is how a NaN is detected, because `NAN` is not equal to itself. `is_finite` is false for NaN and both infinities; missing wind, wave height, and `dt` use it. `deg_to_rad` converts the heel and the track angle. `sin` and `cos` take radians; heel uses `sin` of the absolute true-wind angle. |
 
+## PICO-07 licence confirmation (2026-12-07)
+
+The four `n/a (to confirm)` rows were read again from the versions in Godot tag `4.7.2-stable` (`ed1daf0bf001b61586d9930840f2f1394092c079`) and from the upstream tags named in that tag's `thirdparty/README.md`. The debug APK is spike-ci run [47766671452](https://github.com/Berry-Mappemonde/bm-sail-immersive/actions/runs/47766671452), commit `33ebda6468b6495151c94d68fc3ac4d6fe34dc2a`. SPDX texts are the list released 2026-11-25 (`licenseListVersion` `4103e93`, commit `cc4fe1ac462bd3ad3c81a07234baf7d9541ee871`). Applied in [`../THIRD_PARTY_LICENSES`](../THIRD_PARTY_LICENSES). The earlier PICO-07 row above stays as the record of the first pass.
+
+| URL | date read (UTC) | what we applied |
+|---|---|---|
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/README.md | 2026-12-07 | Pins glslang `vulkan-sdk-1.4.335.0` (`b5782e52ee2f7b3e40bb9c80d15b47016e008bc9`), HarfBuzz `14.2.0` (`b0ffab42d473eb380ad0fcf42730e0f1868cbc97`), and ICU `78.3` (`21d1eb0f306e1141c10931e914dfc038c06121da`). |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/LICENSE.txt | 2026-12-07 | Byte-identical to upstream `LICENSE.txt` at `b5782e52`. Mix of BSD-3-Clause, Apache-2.0, MIT, BSD-2-Clause text, the NVIDIA notice, and GPL-3.0 with the Bison exception. Bison was not removed from the extracted tree: `glslang_tab.cpp` is present. |
+| https://github.com/KhronosGroup/glslang/blob/b5782e52ee2f7b3e40bb9c80d15b47016e008bc9/LICENSE.txt | 2026-12-07 | Same file as the Godot copy. Tag `vulkan-sdk-1.4.335.0` is this commit. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/glslang/build_info.h | 2026-12-07 | `GLSLANG_VERSION_MAJOR` 16, `MINOR` 1, `PATCH` 0. Header is BSD-3-Clause. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp | 2026-12-07 | Bison 3.8.2 output. GPL-3.0-or-later plus the exception that matches SPDX `Bison-exception-2.2`. The APK is not a parser generator. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/glslang/glslang/MachineIndependent/gl_types.h | 2026-12-07 | Permissive "Materials" grant. It matches neither SPDX MIT nor MIT-Khronos-old. The glslang SPDX field stays `n/a (to confirm)` for this reason. The header is quoted in the notice. |
+| https://spdx.org/licenses/AML-glslang.html | 2026-12-07 | Byte-for-byte the NVIDIA notice in the seven preprocessor `Pp*` files. Binary redistribution is allowed if that notice is kept. |
+| https://spdx.org/licenses/MIT-Khronos-old.html | 2026-12-07 | Nine `SPIRV/*.h` headers. Quoted in the notice. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/COPYING | 2026-12-07 | Byte-identical to tag `14.2.0`. HarfBuzz calls the grant "Old MIT". The three paragraphs are SPDX `MIT-Modern-Variant`, not SPDX MIT. |
+| https://github.com/harfbuzz/harfbuzz/blob/14.2.0/COPYING | 2026-12-07 | Same text. Annotated tag `14.2.0` peels to `b0ffab42`. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/src/hb-version.h | 2026-12-07 | `HB_VERSION_STRING` `"14.2.0"`. That literal is not in `libgodot_android.so`. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/src/hb-ucd.cc | 2026-12-07 | SPDX ISC. Copyright 2012 Grigori Goronzy. Quoted in the notice. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/src/hb-ucd-table.hh | 2026-12-07 | Generated from Unicode 17.0.0. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/harfbuzz/src/hb-unicode-emoji-table.hh | 2026-12-07 | Emoji data 17.0 dated 2025-07-25. Points at the Unicode terms of use. |
+| https://www.unicode.org/copyright.html | 2026-12-07 | Same page as https://www.unicode.org/terms_of_use.html. Section 3(c): Unicode Data Files and Software are under Unicode License v3 unless a file says otherwise. |
+| https://www.unicode.org/license.txt | 2026-12-07 | Unicode License v3. Matches SPDX Unicode-3.0 aside from the copyright-year line (the page says 1991-2026). |
+| https://spdx.org/licenses/MIT-Modern-Variant.html | 2026-12-07 | The HarfBuzz "Old MIT" paragraphs. |
+| https://spdx.org/licenses/ISC.html | 2026-12-07 | The `hb-ucd.cc` grant. |
+| https://spdx.org/licenses/Unicode-3.0.html | 2026-12-07 | Unicode License v3. Template copyright line is 1991-2023. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/icu4c/LICENSE | 2026-12-07 | Byte-identical to the ICU 78.3 root `LICENSE`. Declares `SPDX-License-Identifier: Unicode-3.0`. Copyright line in the file is 2016-2025. |
+| https://github.com/unicode-org/icu/blob/release-78.3/LICENSE | 2026-12-07 | Same file. Tag `release-78.3` is commit `21d1eb0f`. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/thirdparty/icu4c/common/unicode/uvernum.h | 2026-12-07 | `U_ICU_VERSION` `"78.3"`. The APK contains `icudt78l`, not the literal `78.3`. |
+| https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/cjdict.txt | 2026-12-07 | BSD-3-Clause notices (Google, Libtabe, Academia Sinica) and the IPADIC block. The header says CC-CEDICT words were removed. |
+| https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/laodict.txt | 2026-12-07 | Two-clause BSD grant. Recorded as BSD-2-Clause. The verbatim notice is in `THIRD_PARTY_LICENSES`. |
+| https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/burmesedict.txt | 2026-12-07 | BSD-3-Clause (Myanmar Karen Word Lists). |
+| https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/khmerdict.txt | 2026-12-07 | Unicode copyright line plus an IBM "All Rights Reserved" line. No separate grant. Unicode License v3 applies via the copyright page. |
+| https://github.com/unicode-org/icu/blob/release-78.3/icu4c/source/data/brkitr/dictionaries/thaidict.txt | 2026-12-07 | Same pattern: Unicode copyright line, IBM and Apple "All Rights Reserved", no separate grant. |
+| https://spdx.org/licenses/BSD-2-Clause.html | 2026-12-07 | Lao dictionary. |
+| https://spdx.org/licenses/BSD-3-Clause.html | 2026-12-07 | cjdict BSD blocks and the Burmese dictionary. |
+| https://spdx.org/licenses/NAIST-2003.html | 2026-12-07 | Every line of this text is in the IPADIC block, including the ICOT paragraphs. |
+| https://spdx.org/licenses/Bison-exception-2.2.html | 2026-12-07 | The exception in `glslang_tab.cpp`. |
+| https://github.com/godotengine/godot/blob/4.7.2-stable/servers/audio/effects/audio_effect_pitch_shift.cpp | 2026-12-07 | Godot Expat header plus smbPitchShift 1.2 under the Wide Open License. Copyright 1999-2015 Stephan M. Bernsee. Home URL `https://blogs.zynaptiq.com/bernsee`. |
+| https://dspguru.com/wide-open-license/ | 2026-12-07 | WOL template. The permission sentence matches the shipped source. The template's "see" URL is `http://scopeplot.com/dg/wide-open-license`; the shipped source says `https://dspguru.com/wide-open-license/`. No SPDX id. The WOL half stays `n/a (to confirm)`. |
+| https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/json/licenses.json | 2026-12-07 | 745 licences, `releaseDate` 2026-11-25, `licenseListVersion` `4103e93`. No id named WOL, Wide Open License, or Old MIT. `exceptions.json` in the same commit has `Bison-exception-2.2`. |
+
 Pages opened for the PICO-41 helm and sheet controls (`godot/scripts/helm_input.gd`, `godot/project.godot` `[input]`, `main.gd` wiring). The OpenXR action map file was not changed. No manifest or permission flag was changed.
 
 | URL | date read (UTC) | what we applied |
