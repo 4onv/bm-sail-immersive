@@ -14,6 +14,8 @@ const COCKPIT_SCENE := preload("res://scenes/cockpit.tscn")
 
 var store := WeatherStore.new()
 var polar := Polar.new()
+var physics := BoatPhysics.new()
+var phys_state := {}
 var leg: Dictionary = {}
 var files: Array[String] = []
 var file_idx := 0
@@ -37,9 +39,12 @@ var wind_gen: AudioStreamGeneratorPlayback
 var _lp := 0.0
 var _heading := 0.0
 var _boat_speed_kn := NAN
+var _heel_deg := NAN
+var _leeway_deg := NAN
 
 func _ready() -> void:
 	polar.load_csv("res://data/cruising-cat-46-estimate.txt")
+	physics.polar = polar
 	leg = JSON.parse_string(FileAccess.get_file_as_string("res://data/leg-larochelle-60nm.json"))
 	files = WeatherStore.list_baked()
 	_build_world()
@@ -163,6 +168,10 @@ func _load_index(i: int) -> void:
 		return
 	sim_s = 0.0
 	progress_nm = 0.0
+	phys_state = {}
+	_boat_speed_kn = NAN
+	_heel_deg = NAN
+	_leeway_deg = NAN
 	print("loaded ", files[file_idx], " mode=", store.mode())
 
 func _toggle_lang() -> void:
@@ -207,23 +216,29 @@ func _process(dt: float) -> void:
 	var twa := NAN
 	if not is_nan(tws) and not is_nan(wdir):
 		twa = fposmod(wdir - _heading + 180.0, 360.0) - 180.0   # + = wind from starboard
-		_boat_speed_kn = polar.speed(twa, tws)
 		boat.set_trim(twa, twa < 0.0)
-	else:
-		_boat_speed_kn = NAN # missing wind: HUD shows n/a
+	var step := physics.step(phys_state, twa, tws, hs, dt)
+	_boat_speed_kn = float(step["speed_kn"])
+	_heel_deg = float(step["heel_deg"])
+	_leeway_deg = float(step["leeway_deg"])
 
 	# Unknown speed is n/a on the HUD. Distance for that frame is 0.
+	# sim_dt_s and distance_nm already include BoatPhysics.SIM_TIME_SCALE (1.0).
 	var sailed_kn := _boat_speed_kn if is_finite(_boat_speed_kn) else 0.0
 	if not paused:
-		sim_s += dt * time_scale
-		progress_nm += sailed_kn * dt * time_scale / 3600.0
+		sim_s += float(step["sim_dt_s"]) * time_scale
+		progress_nm += float(step["distance_nm"]) * time_scale
 		var L := float(leg["length_nm"])
 		if progress_nm >= L or sim_s >= 48.0 * 3600.0:
 			_load_index(file_idx)   # leg finished: restart the same date (spike behaviour)
 			return
 
 	# Boat moves at its REAL speed through the world (no time scale on the visuals).
-	var fwd := Vector3(sin(deg_to_rad(_heading)), 0.0, -cos(deg_to_rad(_heading)))
+	# Leeway shifts the track. rotation.y stays on the route heading.
+	var track := _heading
+	if is_finite(_leeway_deg):
+		track = _heading + _leeway_deg
+	var fwd := Vector3(sin(deg_to_rad(track)), 0.0, -cos(deg_to_rad(track)))
 	boat.rotation.y = -deg_to_rad(_heading)
 	if not paused:
 		boat.position += fwd * sailed_kn * KN_TO_MS * dt
@@ -243,6 +258,10 @@ func _process(dt: float) -> void:
 		boat.rotation.x = sin(ph) * deg_to_rad(1.6 * h) * absf(cos(rel))
 		boat.rotation.z = sin(ph + 1.2) * deg_to_rad(1.8 * h) * absf(sin(rel))
 		boat.position.y = sin(ph) * 0.35 * h
+
+	# Heel estimate, on this node. Not applied inside boat.gd.
+	if is_finite(_heel_deg):
+		boat.rotation.z += deg_to_rad(_heel_deg)
 
 	ocean.position = Vector3(snappedf(boat.position.x, 2.5), 0.0, snappedf(boat.position.z, 2.5))
 	# Shader uniforms must stay finite. A negative period is left as baked:
@@ -283,6 +302,7 @@ func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, 
 	lines.append(("Vent %s kn (rafales %s) de %s°" if fr else "Wind %s kn (gusts %s) from %s°") % [_fmt(tws), _fmt(gust), _fmt(wdir, 0)])
 	lines.append(SeaState.hud_line(lang, hs, wvper, wvdir))
 	lines.append(("Vitesse (polaire ESTIMÉE) %s kn  ·  %.1f / %.0f nm" if fr else "Speed (ESTIMATED polar) %s kn  ·  %.1f / %.0f nm") % [_fmt(_boat_speed_kn), progress_nm, float(leg["length_nm"])])
+	lines.append(BoatPhysics.hud_motion_line(lang, _heel_deg, _leeway_deg))
 	lines.append("Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS")
 	lines.append("[←/→ date · L FR/EN]" if not fr else "[←/→ date · L FR/EN]")
 	hud.text = "\n".join(lines)
