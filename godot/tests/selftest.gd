@@ -38,6 +38,7 @@ func _finish() -> void:
 	_ok = _cockpit() and _ok
 	_ok = _sky_sun() and _ok
 	_ok = _ocean_surface() and _ok
+	_ok = _date_picker() and _ok
 	print("SELFTEST ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
 
@@ -1370,4 +1371,118 @@ func _ocean_surface() -> bool:
 	var main_ok := main_src.find("OceanSurface.new()") >= 0 and main_src.find("ocean.apply_sea(sea") >= 0 and main_src.find("PlaneMesh") < 0
 	print("ocean main.gd uses OceanSurface ", "OK" if main_ok else "FAIL")
 	ok = ok and main_ok
+	return ok
+
+
+## PICO-31: date picker from baked metadata, fixed UTC clock, no invented values.
+func _date_picker() -> bool:
+	var ok := true
+	var picker := SailDatePicker.new()
+	picker.build()
+	var dates: Array[String] = []
+	for e in picker.entries:
+		dates.append(str(e["departure_date_utc"]))
+	var cat_ok := dates.has("2026-07-14") and dates.has("2026-12-03") and dates.has("2026-12-10") and dates.has("2027-05-15")
+	cat_ok = cat_ok and picker.entries.size() == WeatherStore.list_baked().size()
+	print("date catalogue baked departures ", dates, " ", "OK" if cat_ok else "FAIL")
+	ok = ok and cat_ok
+
+	var rea := picker.resolve("2026-07-14", "2026-12-08")
+	var rea_store := WeatherStore.new()
+	var rea_loaded := str(rea["path"]) != "" and rea_store.load_file(str(rea["path"]))
+	var rea_ok := bool(rea["ok"]) and str(rea["mode"]) == "reanalysis" and rea_loaded
+	rea_ok = rea_ok and str(rea["label_en"]) == rea_store.label("en") and str(rea["label_fr"]) == rea_store.label("fr")
+	rea_ok = rea_ok and is_finite(rea_store.at(30.0, 0.0, "wind_speed_10m"))
+	print("date 2026-07-14 reanalysis EN/FR ", "OK" if rea_ok else "FAIL")
+	ok = ok and rea_ok
+
+	var edge := ""
+	var outside := ""
+	for e in picker.entries:
+		if str(e["departure_date_utc"]) == "2026-07-14":
+			edge = str(e["coverage_end"])
+			outside = SailDatePicker.add_days(edge, 1)
+	var edge_r := picker.resolve(edge, "2026-12-08")
+	var edge_ok := edge != "" and bool(edge_r["ok"]) and str(edge_r["mode"]) == "reanalysis"
+	edge_ok = edge_ok and str(edge_r["label_en"]) == str(rea["label_en"]) and str(edge_r["label_fr"]) == str(rea["label_fr"])
+	print("date reanalysis coverage edge ", edge, " ", "OK" if edge_ok else "FAIL")
+	ok = ok and edge_ok
+
+	var out_r := picker.resolve(outside, "2026-12-08")
+	var out_ok := outside != "" and bool(out_r["no_data"]) and not bool(out_r["ok"])
+	out_ok = out_ok and str(out_r["label_en"]) == "No data for this date" and str(out_r["label_fr"]) == "Pas de données pour cette date"
+	out_ok = out_ok and str(out_r["path"]) == ""
+	print("date one day outside coverage ", outside, " no-data n/a ", "OK" if out_ok else "FAIL")
+	ok = ok and out_ok
+
+	var fc := picker.resolve("2026-12-10", "2026-12-08")
+	var fc_store := WeatherStore.new()
+	var fc_loaded := str(fc["path"]) != "" and fc_store.load_file(str(fc["path"]))
+	var fc_ok := bool(fc["ok"]) and not bool(fc["stale_forecast"]) and str(fc["mode"]) == "forecast" and fc_loaded
+	fc_ok = fc_ok and str(fc["label_en"]) == fc_store.label("en") and str(fc["label_fr"]) == fc_store.label("fr")
+	fc_ok = fc_ok and str(fc["label_en"]).findn("forecast") >= 0
+	print("date 2026-12-10 clock 2026-12-08 forecast EN/FR ", "OK" if fc_ok else "FAIL")
+	ok = ok and fc_ok
+
+	var on_day := picker.resolve("2026-12-10", "2026-12-10")
+	var after := picker.resolve("2026-12-10", "2026-12-11")
+	var edge_fc_ok := bool(on_day["ok"]) and not bool(on_day["stale_forecast"])
+	edge_fc_ok = edge_fc_ok and str(on_day["label_en"]) == fc_store.label("en")
+	edge_fc_ok = edge_fc_ok and bool(after["stale_forecast"]) and str(after["label_en"]) != fc_store.label("en") and str(after["label_fr"]) != fc_store.label("fr")
+	edge_fc_ok = edge_fc_ok and str(after["label_en"]) == SailDatePicker.STALE_EN and str(after["label_fr"]) == SailDatePicker.STALE_FR
+	edge_fc_ok = edge_fc_ok and str(after["path"]) == str(fc["path"])
+	print("date forecast edge clock on departure and day after ", "OK" if edge_fc_ok else "FAIL")
+	ok = ok and edge_fc_ok
+
+	var clim := picker.resolve("2027-05-15", "2026-12-08")
+	var clim_store := WeatherStore.new()
+	var clim_loaded := str(clim["path"]) != "" and clim_store.load_file(str(clim["path"]))
+	var clim_ok := bool(clim["ok"]) and str(clim["mode"]) == "climatology" and clim_loaded
+	clim_ok = clim_ok and str(clim["label_en"]) == clim_store.label("en") and str(clim["label_fr"]) == clim_store.label("fr")
+	clim_ok = clim_ok and str(clim["label_en"]).findn("NOT a forecast") >= 0
+	clim_ok = clim_ok and str(clim["label_fr"]).findn("PAS une prévision") >= 0
+	print("date 2027-05-15 climatology EN/FR not a forecast ", "OK" if clim_ok else "FAIL")
+	ok = ok and clim_ok
+
+	# Fixed clocks D-7, D0, D+15 relative to the baked forecast departure.
+	var dep := "2026-12-10"
+	var d_m7 := SailDatePicker.add_days(dep, -7)
+	var d_0 := dep
+	var d_p15 := SailDatePicker.add_days(dep, 15)
+	var c_m7 := picker.resolve(dep, d_m7)
+	var c_0 := picker.resolve(dep, d_0)
+	var c_p15 := picker.resolve(dep, d_p15)
+	var clocks_ok := d_m7 == "2026-12-03" and d_p15 == "2026-12-25"
+	clocks_ok = clocks_ok and not bool(c_m7["stale_forecast"]) and str(c_m7["label_en"]) == fc_store.label("en")
+	clocks_ok = clocks_ok and not bool(c_0["stale_forecast"]) and str(c_0["mode"]) == "forecast"
+	clocks_ok = clocks_ok and bool(c_p15["stale_forecast"]) and str(c_p15["label_en"]) == SailDatePicker.STALE_EN
+	var miss_m7 := picker.resolve(outside, d_m7)
+	var miss_0 := picker.resolve(outside, d_0)
+	var miss_p15 := picker.resolve(outside, d_p15)
+	clocks_ok = clocks_ok and bool(miss_m7["no_data"]) and bool(miss_0["no_data"]) and bool(miss_p15["no_data"])
+	print("date clocks D-7 ", d_m7, " D0 ", d_0, " D+15 ", d_p15, " ", "OK" if clocks_ok else "FAIL")
+	ok = ok and clocks_ok
+
+	var a := picker.resolve("2026-07-14", "2026-12-08")
+	var b := picker.resolve("2026-12-03", "2026-12-08")
+	var sa := WeatherStore.new()
+	var sb := WeatherStore.new()
+	sa.load_file(str(a["path"]))
+	sb.load_file(str(b["path"]))
+	var wa := sa.at(30.0, 0.0, "wind_speed_10m")
+	var wb := sb.at(30.0, 0.0, "wind_speed_10m")
+	var change_ok := str(a["path"]) != str(b["path"]) and is_finite(wa) and is_finite(wb) and wa != wb
+	change_ok = change_ok and str(b["mode"]) == "analysis"
+	change_ok = change_ok and str(b["label_en"]) == sb.label("en") and str(b["label_fr"]) == sb.label("fr")
+	var missing := sa.at(30.0, 0.0, "no_such_weather_key")
+	change_ok = change_ok and is_nan(missing)
+	print("date change loads other baked values, missing stays n/a ", "OK" if change_ok else "FAIL")
+	ok = ok and change_ok
+
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var wire_ok := main_src.find("SailDatePicker") >= 0 and main_src.find("KEY_COMMA") >= 0
+	wire_ok = wire_ok and main_src.find("KEY_N: _load_index(file_idx + 1)") >= 0
+	wire_ok = wire_ok and main_src.find("KEY_B: _load_index(file_idx - 1)") >= 0
+	print("date main.gd keeps B/N and wires the list ", "OK" if wire_ok else "FAIL")
+	ok = ok and wire_ok
 	return ok

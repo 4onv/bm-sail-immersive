@@ -71,3 +71,12 @@ Needs the emulator **[EMU]** (requested by the Testeur after merge via `EMULATOR
 - [EMU] the HUD helm and sheet line legibility in the headset view.
 
 Keyboard and gamepad were not tried on a physical device on the box. The headless run checks the InputMap, not real key presses.
+
+## PICO-31 date list
+
+B / N and the XR A/X and B/Y buttons stay previous / next baked date. Helm and sheet keys are unchanged.
+
+Desktop list, keys that are not helm or sheet keys: comma (`,`) shows or hides the world-locked list of baked departure dates; period (`.`) highlights the next date; slash (`/`) highlights the previous date; Enter chooses the highlighted date. The list contains only dates that have a baked file.
+
+XR: A/X and B/Y still step through the baked dates. No hand-tracking or eye-gaze pointer is added.
+
