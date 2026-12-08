@@ -15,6 +15,7 @@ func _init() -> void:
 		_ok = _ok and good
 	_ok = _polar_table(p) and _ok
 	_ok = _boat_physics(p) and _ok
+	_ok = _helm_controls(p) and _ok
 	for f in WeatherStore.list_baked():
 		var s := WeatherStore.new()
 		var loaded := s.load_file(f)
@@ -1062,6 +1063,247 @@ func _physics_rejected_peak() -> bool:
 	var needle := "15." + "15"
 	var good := raw.find(needle) < 0
 	print("physics rejected peak absent ", "OK" if good else "FAIL")
+	return good
+
+## PICO-41: helm and sheet controls, 0 kn start, speed lag on sim time.
+func _helm_controls(polar_table: Polar) -> bool:
+	var ok := true
+	ok = _helm_action_map() and ok
+	ok = _helm_offset() and ok
+	ok = _helm_autopilot() and ok
+	ok = _helm_yaw_cap() and ok
+	ok = _helm_trim() and ok
+	ok = _helm_zero_start(polar_table) and ok
+	ok = _helm_sim_lag(polar_table) and ok
+	ok = _helm_twa(polar_table) and ok
+	ok = _helm_nan_wind(polar_table) and ok
+	return ok
+
+func _helm_action_map() -> bool:
+	var good := HelmInput.ACTIONS.size() == 6
+	for a in HelmInput.ACTIONS:
+		if not InputMap.has_action(a):
+			print("FAIL helm action missing ", a)
+			good = false
+			continue
+		var key := false
+		var pad := false
+		for ev in InputMap.action_get_events(a):
+			if ev is InputEventKey:
+				key = true
+			if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+				pad = true
+		if not (key and pad):
+			print("FAIL helm action ", a, " key=", key, " pad=", pad)
+			good = false
+	print("helm action map 6 actions keyboard+gamepad ", "OK" if good else "FAIL")
+	return good
+
+func _helm_offset() -> bool:
+	var h := HelmInput.new()
+	h.toggle_autopilot()
+	var dt := 1.0 / 60.0
+	h.update_helm(0.0, 0.0, dt)
+	var smooth := true
+	var prev := h.heading_deg
+	for _i in 60 * 20:
+		h.update_helm(0.0, 1.0, dt)
+		if absf(angle_difference(deg_to_rad(prev), deg_to_rad(h.heading_deg))) > deg_to_rad(HelmInput.YAW_RATE_MAX_DEG_S * dt) + 0.000001:
+			smooth = false
+		prev = h.heading_deg
+	var clamp_ok := is_equal_approx(h.offset_deg, HelmInput.HELM_MAX_OFFSET_DEG)
+	for _i in 60 * 20:
+		h.update_helm(0.0, -1.0, dt)
+	clamp_ok = clamp_ok and is_equal_approx(h.offset_deg, -HelmInput.HELM_MAX_OFFSET_DEG)
+	h.centre()
+	var max_step := 0.0
+	var before := h.offset_deg
+	for _i in 60 * 15:
+		h.update_helm(0.0, 0.0, dt)
+		max_step = maxf(max_step, absf(h.offset_deg - before))
+		before = h.offset_deg
+	var centre_ok := h.offset_deg == 0.0 and not h.centring and not h.autopilot
+	centre_ok = centre_ok and max_step <= HelmInput.CENTRE_RATE_DEG_S * dt + 0.000001
+	for _i in 60 * 15:
+		h.update_helm(0.0, 0.0, dt)
+	centre_ok = centre_ok and (absf(h.heading_deg) < 0.001 or absf(h.heading_deg - 360.0) < 0.001)
+	var good := clamp_ok and centre_ok and smooth
+	print("helm offset clamp ", h.HELM_MAX_OFFSET_DEG, " return-to-centre smooth ", "OK" if good else "FAIL")
+	return good
+
+func _helm_autopilot() -> bool:
+	var h := HelmInput.new()
+	var dt := 1.0 / 60.0
+	var start := h.update_helm(100.0, 0.0, dt)
+	var good := h.autopilot and is_equal_approx(start, 100.0)
+	for _i in 60 * 3:
+		h.update_helm(100.0, 1.0, dt)
+	good = good and not h.autopilot and h.offset_deg > 0.0
+	var off := h.offset_deg
+	for _i in 60:
+		h.update_helm(100.0, 0.0, dt)
+	good = good and is_equal_approx(h.offset_deg, off)
+	h.toggle_autopilot()
+	for _i in 60 * 20:
+		h.update_helm(100.0, 0.0, dt)
+	good = good and h.autopilot and h.offset_deg == 0.0 and absf(h.heading_deg - 100.0) < 0.001
+	var en := h.helm_line("en")
+	var fr := h.helm_line("fr")
+	good = good and en.begins_with("Helm: autopilot") and fr.begins_with("Barre : pilote auto")
+	h.toggle_autopilot()
+	good = good and h.helm_line("en").begins_with("Helm: manual") and h.helm_line("fr").begins_with("Barre : manuelle")
+	print("helm autopilot rejoin ", "OK" if good else "FAIL")
+	return good
+
+## Course jump at a leg point: no snap, yaw rate capped. No roll is set here.
+func _helm_yaw_cap() -> bool:
+	var h := HelmInput.new()
+	var dt := 1.0 / 72.0
+	h.update_helm(350.0, 0.0, dt)
+	var prev := h.heading_deg
+	var good := true
+	for _i in 72 * 20:
+		h.update_helm(80.0, 0.0, dt)
+		var step := absf(fposmod(h.heading_deg - prev + 180.0, 360.0) - 180.0)
+		if step > HelmInput.YAW_RATE_MAX_DEG_S * dt + 0.000001:
+			good = false
+		prev = h.heading_deg
+	good = good and absf(h.heading_deg - 80.0) < 0.001
+	var src := FileAccess.get_file_as_string("res://scripts/helm_input.gd")
+	good = good and src.find("rotation") < 0
+	print("helm yaw cap ", HelmInput.YAW_RATE_MAX_DEG_S, " deg/s no snap ", "OK" if good else "FAIL")
+	return good
+
+func _helm_trim() -> bool:
+	var h := HelmInput.new()
+	var target := Boat.trim_target_deg(70.0)
+	var good := is_equal_approx(target, 38.5) and is_nan(Boat.trim_target_deg(NAN))
+	good = good and h.trim_state(target) == HelmInput.TRIM_OK
+	good = good and is_equal_approx(h.boom_deg(target), target)
+	h.update_sheet(1.0, target, 1.0)
+	good = good and is_equal_approx(h.sheet_deg, target - HelmInput.SHEET_RATE_DEG_S)
+	good = good and h.trim_state(target) == HelmInput.TRIM_OVER
+	h.sheet_deg = target + HelmInput.TRIM_TOLERANCE_DEG + 1.0
+	good = good and h.trim_state(target) == HelmInput.TRIM_EASED
+	h.sheet_deg = target + 1.0
+	good = good and h.trim_state(target) == HelmInput.TRIM_OK
+	h.update_sheet(-1.0, target, 100.0)
+	good = good and h.sheet_deg == HelmInput.SHEET_MAX_DEG
+	h.update_sheet(1.0, target, 100.0)
+	good = good and h.sheet_deg == HelmInput.SHEET_MIN_DEG
+	var lines := {
+		"en over": [HelmInput.trim_line("en", HelmInput.TRIM_OVER), "Sheet: over-trimmed"],
+		"en eased": [HelmInput.trim_line("en", HelmInput.TRIM_EASED), "Sheet: eased"],
+		"en ok": [HelmInput.trim_line("en", HelmInput.TRIM_OK), "Sheet: trimmed"],
+		"fr over": [HelmInput.trim_line("fr", HelmInput.TRIM_OVER), "Écoute : bordée"],
+		"fr eased": [HelmInput.trim_line("fr", HelmInput.TRIM_EASED), "Écoute : choquée"],
+		"fr ok": [HelmInput.trim_line("fr", HelmInput.TRIM_OK), "Écoute : réglée"],
+		"en na": [HelmInput.trim_line("en", h.trim_state(NAN)), "Sheet: n/a"],
+		"fr na": [HelmInput.trim_line("fr", h.trim_state(NAN)), "Écoute : n/a"],
+	}
+	for k in lines:
+		var pair: Array = lines[k]
+		if pair[0] != pair[1]:
+			print("FAIL helm trim ", k, " [", pair[0], "]")
+			good = false
+	# No trim-loss coefficient: BoatPhysics has no sheet input.
+	var phys_src := FileAccess.get_file_as_string("res://scripts/boat_physics.gd")
+	good = good and phys_src.find("sheet") < 0 and phys_src.find("trim") < 0
+	print("helm trim indicator EN/FR, speed unchanged ", "OK" if good else "FAIL")
+	return good
+
+func _helm_zero_start(polar_table: Polar) -> bool:
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var state := BoatPhysics.start_state()
+	var good := float(state["speed_kn"]) == 0.0
+	var out := phys.step(state, 90.0, 14.0, 0.0, 1.0 / 60.0, 1.0)
+	var polar_kn := float(out["polar_kn"])
+	good = good and float(out["speed_kn"]) >= 0.0 and float(out["speed_kn"]) < 0.1 * polar_kn
+	for _i in 60 * 30:
+		out = phys.step(state, 90.0, 14.0, 0.0, 1.0 / 60.0, 1.0)
+	good = good and absf(float(out["speed_kn"]) - polar_kn) < 0.01
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	good = good and main_src.find("phys_state = BoatPhysics.start_state()") >= 0
+	good = good and main_src.find("phys_state = {}") < 0
+	print("helm 0 kn start -> ", "%.3f" % float(out["speed_kn"]), " polar ", "%.3f" % polar_kn, " ", "OK" if good else "FAIL")
+	return good
+
+## 4 s of sim time gives the same speed at x1 (4 s real) and x120 (1/30 s real).
+func _helm_sim_lag(polar_table: Polar) -> bool:
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var results := {}
+	var good := true
+	for scale in [1.0, 120.0]:
+		var state := BoatPhysics.start_state()
+		var real_dt := 1.0 / 60.0
+		var frames := int(round(BoatPhysics.SPEED_LAG_S / (real_dt * scale)))
+		var sim := 0.0
+		var nm := 0.0
+		var out := {}
+		if frames < 1:
+			frames = 1
+		for _i in frames:
+			out = phys.step(state, 90.0, 14.0, 0.0, real_dt, scale)
+			sim += float(out["sim_dt_s"])
+			nm += float(out["distance_nm"])
+		var polar_kn := float(out["polar_kn"])
+		var expect := polar_kn * (1.0 - exp(-1.0))
+		var spd := float(out["speed_kn"])
+		# Tolerance: one 0.05 s sub-step of the lag (a frame remainder waits).
+		var ok := absf(sim - BoatPhysics.SPEED_LAG_S) < 0.001 and absf(spd - expect) < 0.05
+		ok = ok and nm > 0.0 and nm < polar_kn * sim / 3600.0
+		print("helm lag on sim time x", scale, " frames ", frames, " sim ", "%.3f" % sim, " s speed ", "%.3f" % spd, " expect ", "%.3f" % expect, " ", "OK" if ok else "FAIL")
+		results[scale] = spd
+		good = good and ok
+	good = good and absf(float(results[1.0]) - float(results[120.0])) < 0.05
+	var paused := BoatPhysics.start_state()
+	var p_out := phys.step(paused, 90.0, 14.0, 0.0, 0.0, 120.0)
+	good = good and float(p_out["sim_dt_s"]) == 0.0 and float(paused["speed_kn"]) == 0.0
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	good = good and main_src.find("0.0 if paused else dt, time_scale)") >= 0
+	good = good and main_src.find("* time_scale\n") < 0
+	return good
+
+func _helm_twa(polar_table: Polar) -> bool:
+	var h := HelmInput.new()
+	var dt := 1.0 / 60.0
+	var heading := h.update_helm(180.0, 0.0, dt)
+	var twa0 := HelmInput.twa_deg(270.0, heading)
+	var good := is_equal_approx(twa0, 90.0)
+	for _i in 60 * 30:
+		heading = h.update_helm(180.0, -1.0, dt)
+	var twa1 := HelmInput.twa_deg(270.0, heading)
+	good = good and is_equal_approx(heading, 120.0) and is_equal_approx(twa1, 150.0)
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var a := phys.step({}, twa0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var b := phys.step({}, twa1, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	good = good and float(b["polar_kn"]) == polar_table.speed(150.0, 14.0)
+	good = good and float(a["polar_kn"]) != float(b["polar_kn"])
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	good = good and main_src.find("HelmInput.twa_deg(wdir, _heading)") >= 0
+	good = good and main_src.find("_heading = _course_at") < 0
+	print("helm TWA from helmed heading ", "%.1f" % twa0, " -> ", "%.1f" % twa1, " ", "OK" if good else "FAIL")
+	return good
+
+func _helm_nan_wind(polar_table: Polar) -> bool:
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var twa := HelmInput.twa_deg(NAN, 90.0)
+	var state := BoatPhysics.start_state()
+	var out := phys.step(state, twa, NAN, 1.0, 1.0 / 60.0, 120.0)
+	var h := HelmInput.new()
+	var target := Boat.trim_target_deg(twa)
+	h.update_sheet(1.0, target, 1.0)
+	var good := is_nan(twa) and is_nan(float(out["speed_kn"])) and float(out["distance_nm"]) == 0.0
+	good = good and is_nan(h.sheet_deg)
+	good = good and HelmInput.trim_line("en", h.trim_state(target)) == "Sheet: n/a"
+	good = good and BoatPhysics.hud_motion_line("fr", float(out["heel_deg"]), float(out["leeway_deg"])).find("n/a") >= 0
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	good = good and main_src.find('"n/a" if is_nan(v)') >= 0
+	print("helm NaN wind -> n/a ", "OK" if good else "FAIL")
 	return good
 
 ## PICO-23: ocean shader, absent sea, baked passthrough, finite uniforms, LOD cost.

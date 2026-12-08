@@ -3,10 +3,12 @@ extends Node3D
 ## route leg. Wind and sea come from baked REAL data (tools/bake_weather.py); the
 ## source, mode and date are ALWAYS on screen. No data is invented: missing -> "n/a".
 ##
-## Desktop / emulator-without-XR keys:  Left/Right = previous/next baked departure date,
+## Desktop / emulator-without-XR keys:  B/N = previous/next baked departure date,
 ## L = FR/EN, Space = pause, [ / ] = voyage time scale. XR: A/B = next/previous date,
 ## grip = language. Debug builds: Shift+F3, or menu+select on one controller,
 ## toggles the performance overlay (hidden until then). See docs/PERF.md.
+## Helm and sheet (PICO-41, helm_input.gd): A/D or ←/→ helm, W/S sheet, C centre,
+## P autopilot; gamepad and XR bindings in docs/CONTROLS.md.
 
 const KN_TO_MS := 0.514444
 const BANNER_CLIMO_COLOR := Color(1.0, 0.6, 0.1)
@@ -15,7 +17,9 @@ const COCKPIT_SCENE := preload("res://scenes/cockpit.tscn")
 var store := WeatherStore.new()
 var polar := Polar.new()
 var physics := BoatPhysics.new()
-var phys_state := {}
+var phys_state := BoatPhysics.start_state()
+var helm := HelmInput.new()
+var xr_hands := {}
 var leg: Dictionary = {}
 var files: Array[String] = []
 var file_idx := 0
@@ -40,6 +44,7 @@ var _heading := 0.0
 var _boat_speed_kn := NAN
 var _heel_deg := NAN
 var _leeway_deg := NAN
+var _trim_target := NAN
 
 func _ready() -> void:
 	polar.load_csv("res://data/cruising-cat-46-estimate.txt")
@@ -114,17 +119,40 @@ func _try_start_xr() -> void:
 	for hand in ["left_hand", "right_hand"]:
 		var c := XRController3D.new()
 		c.tracker = hand
-		c.button_pressed.connect(_on_xr_button)
+		c.button_pressed.connect(_on_xr_button.bind(hand))
 		xr_origin.add_child(c)
+		xr_hands[hand] = c
 	var probe := preload("res://scripts/perf_probe.gd").new()
 	probe.name = "PerfProbe"
 	add_child(probe)
 
-func _on_xr_button(name: String) -> void:
+func _on_xr_button(name: String, hand: String) -> void:
 	match name:
 		"ax_button": _load_index(file_idx + 1)
 		"by_button": _load_index(file_idx - 1)
 		"grip_click": _toggle_lang()
+		"primary_click":
+			if hand == "right_hand":
+				helm.centre()
+			else:
+				helm.toggle_autopilot()
+
+## XR thumbstick X (either hand, the stronger one) and triggers
+## (right = sheet in, left = sheet out). Names from openxr_action_map.tres.
+func _xr_axes() -> Vector2:
+	var helm_x := 0.0
+	var sheet := 0.0
+	for hand in xr_hands:
+		var c := xr_hands[hand] as XRController3D
+		if c == null or not c.get_is_active():
+			continue
+		var x := c.get_vector2("primary").x
+		if absf(x) > absf(helm_x):
+			helm_x = x
+		var trig := c.get_float("trigger")
+		if absf(trig) >= HelmInput.XR_DEADZONE:
+			sheet += trig if hand == "right_hand" else -trig
+	return Vector2(helm_x, sheet)
 
 # ---------------------------------------------------------------- audio --
 func _build_audio() -> void:
@@ -160,7 +188,8 @@ func _load_index(i: int) -> void:
 		return
 	sim_s = 0.0
 	progress_nm = 0.0
-	phys_state = {}
+	phys_state = BoatPhysics.start_state()
+	helm.reset()
 	_boat_speed_kn = NAN
 	_heel_deg = NAN
 	_leeway_deg = NAN
@@ -170,10 +199,16 @@ func _toggle_lang() -> void:
 	lang = "en" if lang == "fr" else "fr"
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if ev is InputEventKey and ev.pressed:
+	if ev.is_action_pressed("helm_centre"):
+		helm.centre()
+		return
+	if ev.is_action_pressed("toggle_autopilot"):
+		helm.toggle_autopilot()
+		return
+	if ev is InputEventKey and ev.pressed and not ev.echo:
 		match ev.keycode:
-			KEY_RIGHT: _load_index(file_idx + 1)
-			KEY_LEFT: _load_index(file_idx - 1)
+			KEY_N: _load_index(file_idx + 1)
+			KEY_B: _load_index(file_idx - 1)
 			KEY_L: _toggle_lang()
 			KEY_SPACE: paused = not paused
 			KEY_BRACKETRIGHT: time_scale = minf(time_scale * 2.0, 3600.0)
@@ -204,22 +239,34 @@ func _process(dt: float) -> void:
 	var wvdir := store.at(progress_nm, hour, "wave_direction")
 	var wvper := store.at(progress_nm, hour, "wave_period")
 
-	_heading = _course_at(progress_nm)
+	# Helm (PICO-41): autopilot follows the leg course; manual helm offsets it.
+	# The helmed heading is rate-capped (comfort) and is the heading for TWA.
+	var keys := HelmInput.read_actions()
+	var xr := _xr_axes()
+	var helm_axis := HelmInput.merge_axis(keys.x, xr.x)
+	var sheet_axis := HelmInput.merge_axis(keys.y, xr.y)
+	var helmed := helm.update_helm(_course_at(progress_nm), helm_axis, dt)
+	if is_finite(helmed):
+		_heading = helmed
 	var twa := NAN
-	if not is_nan(tws) and not is_nan(wdir):
-		twa = fposmod(wdir - _heading + 180.0, 360.0) - 180.0   # + = wind from starboard
-		boat.set_trim(twa, twa < 0.0)
-	var step := physics.step(phys_state, twa, tws, hs, dt)
+	if not is_nan(tws):
+		twa = HelmInput.twa_deg(wdir, _heading)   # + = wind from starboard
+	_trim_target = Boat.trim_target_deg(twa)
+	helm.update_sheet(sheet_axis, _trim_target, dt)
+	if is_finite(twa):
+		boat.set_boom(helm.boom_deg(_trim_target), twa < 0.0)
+	# Speed lag on sim time: the voyage clock goes in, paused is 0 s.
+	var step := physics.step(phys_state, twa, tws, hs, 0.0 if paused else dt, time_scale)
 	_boat_speed_kn = float(step["speed_kn"])
 	_heel_deg = float(step["heel_deg"])
 	_leeway_deg = float(step["leeway_deg"])
 
 	# Unknown speed is n/a on the HUD. Distance for that frame is 0.
-	# sim_dt_s and distance_nm already include BoatPhysics.SIM_TIME_SCALE (1.0).
+	# sim_dt_s and distance_nm already include SIM_TIME_SCALE and time_scale.
 	var sailed_kn := _boat_speed_kn if is_finite(_boat_speed_kn) else 0.0
 	if not paused:
-		sim_s += float(step["sim_dt_s"]) * time_scale
-		progress_nm += float(step["distance_nm"]) * time_scale
+		sim_s += float(step["sim_dt_s"])
+		progress_nm += float(step["distance_nm"])
 		var L := float(leg["length_nm"])
 		if progress_nm >= L or sim_s >= 48.0 * 3600.0:
 			_load_index(file_idx)   # leg finished: restart the same date (spike behaviour)
@@ -283,6 +330,7 @@ func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, 
 	lines.append(SeaState.hud_line(lang, hs, wvper, wvdir))
 	lines.append(("Vitesse (polaire ESTIMÉE) %s kn  ·  %.1f / %.0f nm" if fr else "Speed (ESTIMATED polar) %s kn  ·  %.1f / %.0f nm") % [_fmt(_boat_speed_kn), progress_nm, float(leg["length_nm"])])
 	lines.append(BoatPhysics.hud_motion_line(lang, _heel_deg, _leeway_deg))
+	lines.append(helm.helm_line(lang) + "  ·  " + HelmInput.trim_line(lang, helm.trim_state(_trim_target)))
 	lines.append("Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS")
-	lines.append("[←/→ date · L FR/EN]" if not fr else "[←/→ date · L FR/EN]")
+	lines.append("[A/D barre · W/S écoute · C centre · P pilote · B/N date · L FR/EN]" if fr else "[A/D helm · W/S sheet · C centre · P autopilot · B/N date · L FR/EN]")
 	hud.text = "\n".join(lines)

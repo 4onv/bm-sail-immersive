@@ -10,13 +10,14 @@ extends RefCounted
 ##   FIT      a published figure from docs/POLAR_SOURCES.md or boat_spec.gd
 ##   ASSUMED  not a measurement
 
-## Fixed integration slice for the speed lag. Not a measured boat time.
+## Fixed integration slice for the speed lag, in sim seconds. Not a measured boat time.
 const SUBSTEP_S := 0.05
 ## Scales sim time and distance only. Visual motion does not use it.
-## Default 1.0. There is no other scale in this script.
+## Default 1.0. The voyage clock (main.gd time_scale) is the step argument.
 const SIM_TIME_SCALE := 1.0
 ## ASSUMED. No acceleration time is published in docs/POLAR_SOURCES.md
 ## or boat_spec.gd. First-order lag, then clamped to the polar sample.
+## Sim seconds (PICO-41): it runs on the voyage clock, like distance.
 const SPEED_LAG_S := 4.0
 ## ASSUMED. No wave-drag coefficient is published.
 ## Length in the formula is BoatSpec.LWL_M (13.42 m), which is published.
@@ -45,6 +46,10 @@ var polar: Polar
 static var wave_drag_na_count := 0
 static var wave_drag_na_line := ""
 
+## Scene start (PICO-41): the boat is at rest and accelerates through the lag.
+static func start_state() -> Dictionary:
+	return {"speed_kn": 0.0, "remain_s": 0.0}
+
 static func reset_wave_drag_notice() -> void:
 	wave_drag_na_count = 0
 	wave_drag_na_line = ""
@@ -60,7 +65,13 @@ static func hud_motion_line(lang: String, heel_deg: float, leeway_deg: float) ->
 ## state keys read and written: speed_kn, remain_s.
 ## Returns speed_kn, heel_deg, leeway_deg, polar_kn, wave_factor, tws_kn,
 ## sim_dt_s, distance_nm. tws_kn is the argument, unchanged.
-func step(state: Dictionary, twa_deg: float, tws_kn: float, hs_m: float, dt_s: float) -> Dictionary:
+## dt_s is real seconds; time_scale is the voyage clock (main.gd, default 1
+## here). The lag, sim_dt_s and distance_nm all use
+## sim_dt = dt_s * SIM_TIME_SCALE * time_scale.
+func step(state: Dictionary, twa_deg: float, tws_kn: float, hs_m: float, dt_s: float, time_scale := 1.0) -> Dictionary:
+	var sim_dt := 0.0
+	if is_finite(dt_s) and dt_s > 0.0 and is_finite(time_scale) and time_scale > 0.0:
+		sim_dt = dt_s * SIM_TIME_SCALE * time_scale
 	var wind_ok := is_finite(twa_deg) and is_finite(tws_kn) and tws_kn >= 0.0
 	var polar_kn := NAN
 	if wind_ok:
@@ -84,22 +95,23 @@ func step(state: Dictionary, twa_deg: float, tws_kn: float, hs_m: float, dt_s: f
 	else:
 		if not is_finite(speed):
 			speed = _cap_to_polar(target, polar_kn)
-		if is_finite(dt_s) and dt_s > 0.0:
-			var left := remain + dt_s
-			var n := 0
-			while left >= SUBSTEP_S and n < 4000:
+		if sim_dt > 0.0:
+			var left := remain + sim_dt
+			var n := int(floor(left / SUBSTEP_S))
+			if n >= 1:
+				# First slice caps a speed above the polar. After it the speed is
+				# between 0 and polar_kn, so the remaining n - 1 slices are one
+				# exact exponential step (no loop, any voyage time scale).
 				speed = _approach(speed, target, polar_kn, SUBSTEP_S)
-				left -= SUBSTEP_S
-				n += 1
-			remain = left
+				if n > 1:
+					speed = _approach(speed, target, polar_kn, float(n - 1) * SUBSTEP_S)
+				left -= float(n) * SUBSTEP_S
+			remain = maxf(left, 0.0)
 	state["speed_kn"] = speed
 	state["remain_s"] = remain
-	var sim_dt := 0.0
 	var distance := 0.0
-	if is_finite(dt_s) and dt_s > 0.0:
-		sim_dt = dt_s * SIM_TIME_SCALE
-		if is_finite(speed):
-			distance = speed * sim_dt / 3600.0
+	if sim_dt > 0.0 and is_finite(speed):
+		distance = speed * sim_dt / 3600.0
 	return {
 		"speed_kn": speed,
 		"heel_deg": heel,
