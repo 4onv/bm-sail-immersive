@@ -1,32 +1,101 @@
 extends SceneTree
 ## Headless self-test:  godot --headless --path godot --script tests/selftest.gd
+var _ok := true
+
 func _init() -> void:
-	var ok := true
-	ok = _brand_guard() and ok
+	_ok = _brand_guard() and _ok
 	var p := Polar.new()
-	ok = ok and p.load_csv("res://data/cruising-cat-46-estimate.txt")
+	_ok = _ok and p.load_csv("res://data/cruising-cat-46-estimate.txt")
 	var checks := {"beam 11.5": [90.0, 11.5, 7.8], "beam 14": [90.0, 14.0, 8.5], "55deg 22.5": [55.0, 22.5, 8.3], "120deg 22.5": [120.0, 22.5, 10.0]}
 	for k in checks:
 		var c: Array = checks[k]
 		var v := p.speed(c[0], c[1])
 		var good := absf(v - c[2]) < 0.35
 		print("polar ", k, " -> ", "%.2f" % v, " expected ~", c[2], " ", "OK" if good else "FAIL")
-		ok = ok and good
+		_ok = _ok and good
+	_ok = _polar_table(p) and _ok
+	_ok = _boat_physics(p) and _ok
 	for f in WeatherStore.list_baked():
 		var s := WeatherStore.new()
 		var loaded := s.load_file(f)
 		if not loaded:
 			print("FAIL load ", f.get_file())
-		ok = ok and loaded
-		ok = _provenance_ok(s.data, f.get_file()) and ok
+		_ok = _ok and loaded
+		_ok = _provenance_ok(s.data, f.get_file()) and _ok
 		print(f.get_file(), " mode=", s.mode(), " forecast=", s.is_forecast(), " tws@mid=", s.at(30.0, 12.0, "wind_speed_10m"), " hs@mid=", s.at(30.0, 12.0, "wave_height"), " swell=", s.at(30.0, 12.0, "swell_wave_height"))
-		ok = ok and not s.label("fr").is_empty() and not s.label("en").is_empty()
-		ok = _gusts_ok(s, f.get_file()) and ok
-	ok = _provenance_ok(_read_json("res://data/leg-larochelle-60nm.json"), "leg-larochelle-60nm.json") and ok
-	ok = _sea_state() and ok
-	ok = _xr_fallback() and ok
-	print("SELFTEST ", "PASS" if ok else "FAIL")
-	quit(0 if ok else 1)
+		_ok = _ok and not s.label("fr").is_empty() and not s.label("en").is_empty()
+		_ok = _gusts_ok(s, f.get_file()) and _ok
+	_ok = _provenance_ok(_read_json("res://data/leg-larochelle-60nm.json"), "leg-larochelle-60nm.json") and _ok
+	_ok = _sea_state() and _ok
+	_ok = _xr_fallback() and _ok
+	_ok = _perf_probe() and _ok
+	# SceneTree._init runs before the root is inside the tree, so a child
+	# added here never gets _ready. The cockpit check waits until it is.
+	call_deferred("_finish")
+
+func _finish() -> void:
+	_ok = _cockpit() and _ok
+	_ok = _sky_sun() and _ok
+	print("SELFTEST ", "PASS" if _ok else "FAIL")
+	quit(0 if _ok else 1)
+
+## Empty table is NAN and does not index. A malformed file does not load.
+## A stored grid point from the estimated polar is reproduced exactly.
+func _polar_table(loaded: Polar) -> bool:
+	var ok := true
+	var empty := Polar.new()
+	var empty_a := empty.speed(90.0, 14.0)
+	var empty_b := empty.speed(0.0, 0.0)
+	var empty_ok := is_nan(empty_a) and is_nan(empty_b) and empty.missing_log_count == 1
+	empty_ok = empty_ok and empty.missing_log_line == "bmsail: polar not loaded (n/a)"
+	print("polar empty -> nan ", "OK" if empty_ok else "FAIL")
+	ok = ok and empty_ok
+	var bad_path := "user://polar-malformed.txt"
+	var bad_file := FileAccess.open(bad_path, FileAccess.WRITE)
+	if bad_file == null:
+		print("FAIL polar malformed file not writable")
+		return false
+	bad_file.store_string("this is not a polar\n\nfoo;bar;baz\n1;2;x\n")
+	bad_file.close()
+	var bad := Polar.new()
+	var bad_loaded := bad.load_csv(bad_path)
+	var bad_speed := bad.speed(90.0, 14.0)
+	var bad_again := bad.speed(10.0, 10.0)
+	var bad_ok := (not bad_loaded) and is_nan(bad_speed) and is_nan(bad_again) and bad.missing_log_count == 1
+	bad_ok = bad_ok and bad.missing_log_line == "bmsail: polar not loaded (%s)" % bad_path
+	bad_ok = bad_ok and bad.twa.is_empty()
+	print("polar malformed -> false ", "OK" if bad_ok else "FAIL")
+	ok = ok and bad_ok
+	var exact_14 := loaded.speed(90.0, 14.0)
+	var exact_25 := loaded.speed(90.0, 25.0)
+	var exact_0 := loaded.speed(180.0, 0.0)
+	var exact_ok := exact_14 == 8.5 and exact_25 == 10.0 and exact_0 == 0.0
+	exact_ok = exact_ok and loaded.missing_log_count == 0
+	print("polar grid 90/14=", exact_14, " 90/25=", exact_25, " 180/0=", exact_0, " ", "OK" if exact_ok else "FAIL")
+	ok = ok and exact_ok
+	var once := Polar.new()
+	var twice := Polar.new()
+	var real := "res://data/cruising-cat-46-estimate.txt"
+	if not once.load_csv(real) or not twice.load_csv(real) or not twice.load_csv(real):
+		print("FAIL polar reload")
+		return false
+	var reset_ok := twice.twa.size() == once.twa.size() and twice.tws.size() == once.tws.size()
+	reset_ok = reset_ok and twice.speed(90.0, 14.0) == 8.5
+	print("polar reload size ", twice.twa.size(), "x", twice.tws.size(), " ", "OK" if reset_ok else "FAIL")
+	ok = ok and reset_ok
+	var raw := FileAccess.get_file_as_string(real)
+	var dirty_path := "user://polar-with-blank.txt"
+	var dirty_file := FileAccess.open(dirty_path, FileAccess.WRITE)
+	if dirty_file == null:
+		print("FAIL polar blank file not writable")
+		return false
+	dirty_file.store_string(raw.replace("\n90;", "\n\n90;") + "\nnot;a;row\n")
+	dirty_file.close()
+	var dirty := Polar.new()
+	var dirty_ok := dirty.load_csv(dirty_path) and dirty.speed(90.0, 14.0) == 8.5 and dirty.missing_log_count == 0
+	print("polar blank and malformed lines ignored ", "OK" if dirty_ok else "FAIL")
+	ok = ok and dirty_ok
+	return ok
 
 func _sea_state() -> bool:
 	var ok := true
@@ -224,12 +293,119 @@ func _xr_fallback() -> bool:
 	for line in boot.logged_lines:
 		if line == "bmsail-xr: fallback desktop":
 			saw = true
-	var good: bool = (not started) and bool(boot.fell_back) and saw
+	var active := str(boot.xr_active_text())
+	var hz := str(boot.refresh_hz_text())
+	var good: bool = (not started) and bool(boot.fell_back) and saw and active == "no" and hz == "n/a"
 	if good:
 		print("xr fallback OK")
 	else:
-		print("FAIL xr fallback started=", started, " fell_back=", boot.fell_back, " lines=", boot.logged_lines)
+		print("FAIL xr fallback started=", started, " fell_back=", boot.fell_back, " active=", active, " hz=", hz, " lines=", boot.logged_lines)
 	return good
+
+## Short window. The printed line is a format check, not a device measurement.
+func _perf_probe() -> bool:
+	var probe = load("res://scripts/perf_probe.gd").new()
+	probe.name = "PerfProbe"
+	probe.window_s = 1000.0
+	root.add_child(probe)
+	var deltas: Array[float] = [0.020, 0.016, 0.018, 0.030, 0.017]
+	for d in deltas:
+		probe.note_frame(d)
+	if probe.logged_lines.size() != 0:
+		print("FAIL perf emitted before the window")
+		return false
+	probe.window_s = 0.0
+	OS.delay_msec(20)
+	probe.note_frame(0.016)
+	probe.window_s = 1000.0
+	if probe.logged_lines.size() != 1:
+		print("FAIL perf line count ", probe.logged_lines.size())
+		return false
+	var line: String = probe.logged_lines[0]
+	var fed: Array[float] = [0.020, 0.016, 0.018, 0.030, 0.017, 0.016]
+	var good := _perf_line_ok(line, fed, probe.last_elapsed_s)
+	if DisplayServer.get_name() != "headless":
+		print("FAIL perf display server ", DisplayServer.get_name())
+		good = false
+	if Engine.get_frames_drawn() != 0:
+		print("FAIL perf frames_drawn ", Engine.get_frames_drawn())
+		good = false
+	if probe.get_node_or_null("PerfOverlay") != null:
+		print("FAIL perf overlay created without a camera")
+		good = false
+	if good:
+		print("perf line OK")
+	return good
+
+func _perf_line_ok(line: String, deltas: Array[float], elapsed: float) -> bool:
+	if not line.begins_with("bmsail-perf: "):
+		print("FAIL perf prefix ", line)
+		return false
+	var got := {}
+	for tok in line.substr("bmsail-perf: ".length()).split(" ", false):
+		var eq := tok.find("=")
+		if eq <= 0:
+			print("FAIL perf token ", tok)
+			return false
+		got[tok.substr(0, eq)] = tok.substr(eq + 1)
+	for key in ["window_s", "frames", "avg_fps", "avg_frame_ms", "p95_frame_ms", "max_frame_ms", "draw_calls", "primitives", "static_memory_bytes", "xr_active", "refresh_hz"]:
+		if not got.has(key):
+			print("FAIL perf missing ", key)
+			return false
+	if str(got["frames"]) != str(deltas.size()):
+		print("FAIL perf frames ", got["frames"])
+		return false
+	var sum_ms := 0.0
+	var peak_ms := -1.0
+	var sorted := PackedFloat64Array()
+	for d in deltas:
+		var ms := float(d) * 1000.0
+		sum_ms += ms
+		if ms > peak_ms:
+			peak_ms = ms
+		sorted.append(float(d))
+	sorted.sort()
+	var n := sorted.size()
+	var rank := int(ceil(0.95 * float(n)))
+	rank = clampi(rank, 1, n)
+	var expect_p95 := float(sorted[rank - 1]) * 1000.0
+	var expect_avg := sum_ms / float(n)
+	if not is_equal_approx(float(got["avg_frame_ms"]), expect_avg):
+		print("FAIL perf avg_frame_ms ", got["avg_frame_ms"], " expected ", expect_avg)
+		return false
+	if not is_equal_approx(float(got["p95_frame_ms"]), expect_p95):
+		print("FAIL perf p95 ", got["p95_frame_ms"], " expected ", expect_p95)
+		return false
+	if not is_equal_approx(float(got["max_frame_ms"]), peak_ms):
+		print("FAIL perf max ", got["max_frame_ms"], " expected ", peak_ms)
+		return false
+	if elapsed <= 0.0 or not is_finite(elapsed):
+		print("FAIL perf elapsed ", elapsed)
+		return false
+	if absf(float(got["avg_fps"]) - (float(n) / elapsed)) > 0.0005:
+		print("FAIL perf avg_fps ", got["avg_fps"], " elapsed ", elapsed)
+		return false
+	if absf(float(got["window_s"]) - elapsed) > 0.0005:
+		print("FAIL perf window_s ", got["window_s"], " elapsed ", elapsed)
+		return false
+	if str(got["draw_calls"]) != "n/a" or str(got["primitives"]) != "n/a":
+		print("FAIL perf counters ", got["draw_calls"], " ", got["primitives"])
+		return false
+	if str(got["xr_active"]) != "n/a" or str(got["refresh_hz"]) != "n/a":
+		print("FAIL perf xr ", got["xr_active"], " ", got["refresh_hz"])
+		return false
+	var mem := str(got["static_memory_bytes"])
+	if mem == "0" or mem == "0.000":
+		print("FAIL perf memory zero")
+		return false
+	if mem != "n/a" and int(mem) <= 0:
+		print("FAIL perf memory ", mem)
+		return false
+	var src := FileAccess.get_file_as_string("res://scripts/perf_probe.gd")
+	if src.contains("get_frames_per_second"):
+		print("FAIL perf uses get_frames_per_second")
+		return false
+	return true
 
 func _brand_guard() -> bool:
 	# Canonical scan is tools/brand_guard.py (whole repo + optional APK).
@@ -246,3 +422,643 @@ func _brand_guard() -> bool:
 		print("FAIL brand-guard exit ", code)
 		return false
 	return true
+
+## Cockpit scene: load time, anchors, LOA/beam box, seated frustum, generic name.
+func _cockpit() -> bool:
+	var ok := true
+	var t0 := Time.get_ticks_usec()
+	var packed := load("res://scenes/cockpit.tscn") as PackedScene
+	if packed == null:
+		print("cockpit load time n/a")
+		print("FAIL cockpit scene missing")
+		return false
+	var node := packed.instantiate()
+	root.add_child(node)
+	var dt := Time.get_ticks_usec() - t0
+	if dt < 0:
+		print("cockpit load time n/a")
+	else:
+		var sec := float(dt) / 1000000.0
+		var time_ok := sec < 5.0
+		print("cockpit load ", "%.4f" % sec, " s (limit 5 s) ", "OK" if time_ok else "FAIL")
+		ok = ok and time_ok
+	var layout := node as CockpitLayout
+	if layout == null:
+		print("FAIL cockpit script")
+		return false
+	if CockpitLayout.USE_STANDING_ORIGIN:
+		print("FAIL standing origin is the default")
+		ok = false
+	var env := OS.get_environment("BMSAIL_STANDING_ORIGIN")
+	var expect := "Origin_Standing" if (CockpitLayout.USE_STANDING_ORIGIN or env == "1") else "Origin_Seated"
+	var got_name := layout.selected_origin_name()
+	var name_ok := got_name == expect
+	print("cockpit origin ", got_name, " env=", env if env != "" else "unset", " ", "OK" if name_ok else "FAIL")
+	ok = ok and name_ok
+	for anchor_name in CockpitLayout.ANCHOR_NAMES:
+		var anchor := layout.get_node_or_null(str(anchor_name))
+		var anchor_ok := anchor != null and anchor is Marker3D
+		if not anchor_ok:
+			print("FAIL cockpit anchor ", anchor_name)
+		ok = ok and anchor_ok
+	if ok:
+		print("cockpit anchors OK")
+	var seated := layout.get_node("Origin_Seated") as Node3D
+	var seated_ok := seated.position.is_equal_approx(Vector3(0.0, CockpitLayout.SEATED_ORIGIN_Y_M, CockpitLayout.COCKPIT_STATION_Z_M))
+	seated_ok = seated_ok and is_equal_approx(CockpitLayout.SEATED_ORIGIN_Y_M, 1.25)
+	seated_ok = seated_ok and is_equal_approx(CockpitLayout.COCKPIT_STATION_Z_M, 3.6)
+	print("cockpit seated ", seated.position, " ", "OK" if seated_ok else "FAIL")
+	ok = ok and seated_ok
+	var standing := layout.get_node("Origin_Standing") as Node3D
+	var raise := standing.position.y - seated.position.y
+	var stand_ok := is_equal_approx(raise, CockpitLayout.STANDING_ABOVE_SEATED_EYE_M)
+	stand_ok = stand_ok and is_equal_approx(standing.position.x, seated.position.x)
+	stand_ok = stand_ok and is_equal_approx(standing.position.z, seated.position.z)
+	stand_ok = stand_ok and standing.position.y > seated.position.y
+	print("cockpit standing raise ", raise, " ", "OK" if stand_ok else "FAIL")
+	ok = ok and stand_ok
+	var sums_ok := is_equal_approx(CockpitLayout.SEAT_HEIGHT_M + CockpitLayout.SEATED_EYE_ABOVE_SEAT_M, CockpitLayout.SEATED_EYE_ABOVE_SOLE_M)
+	sums_ok = sums_ok and is_equal_approx(CockpitLayout.SEATED_EYE_ABOVE_SOLE_M + CockpitLayout.STANDING_ABOVE_SEATED_EYE_M, CockpitLayout.STANDING_EYE_ABOVE_SOLE_M)
+	sums_ok = sums_ok and is_equal_approx(CockpitLayout.BRIDGEDECK_TOP_M + CockpitLayout.COCKPIT_PAD_THICKNESS_M, CockpitLayout.SOLE_TOP_M)
+	print("cockpit estimate sums ", "OK" if sums_ok else "FAIL")
+	ok = ok and sums_ok
+	var port := layout.get_node("Hull_Port") as Node3D
+	var stbd := layout.get_node("Hull_Starboard") as Node3D
+	var span := absf(stbd.position.x - port.position.x) + CockpitLayout.HULL_WIDTH_M
+	var hull_ok := port.position.x < 0.0 and stbd.position.x > 0.0
+	hull_ok = hull_ok and absf(port.position.x + stbd.position.x) < 0.001
+	hull_ok = hull_ok and absf(span - BoatSpec.BEAM_M) / BoatSpec.BEAM_M <= 0.02
+	print("cockpit hull span ", span, " ", "OK" if hull_ok else "FAIL")
+	ok = ok and hull_ok
+	var box := layout.combined_mesh_aabb()
+	var dx := absf(box.size.x - BoatSpec.BEAM_M) / BoatSpec.BEAM_M
+	var dz := absf(box.size.z - BoatSpec.LOA_M) / BoatSpec.LOA_M
+	var box_ok := dx <= 0.02 and dz <= 0.02 and box.size.x > 1.0 and box.size.z > 1.0
+	print("cockpit bbox x=", box.size.x, " z=", box.size.z, " beam_err=", dx, " loa_err=", dz, " ", "OK" if box_ok else "FAIL")
+	ok = ok and box_ok
+	var ymin := box.position.y
+	var draft_err := absf(ymin - (-BoatSpec.DRAFT_M)) / BoatSpec.DRAFT_M
+	var draft_ok := draft_err <= 0.02
+	print("cockpit draft ymin=", ymin, " err=", draft_err, " ", "OK" if draft_ok else "FAIL")
+	ok = ok and draft_ok
+	ok = _pico20_anchors(layout) and ok
+	ok = _boat_budget(layout) and ok
+	ok = _perf_budget_doc() and ok
+	ok = _sail_in_frustum(layout) and ok
+	ok = _cockpit_names(layout) and ok
+	ok = _cockpit_doc() and ok
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var main_ok := main_src.find("Vector3(0, 1.6, 0)") >= 0
+	main_ok = main_ok and main_src.find("selected_origin_name") >= 0
+	main_ok = main_ok and main_src.find("Vector3(0, 1.25, 3.6)") < 0
+	main_ok = main_ok and CockpitLayout.DESKTOP_EYE_LOCAL_M.is_equal_approx(Vector3(0.0, 1.6, 0.0))
+	print("cockpit main origin hook ", "OK" if main_ok else "FAIL")
+	ok = ok and main_ok
+	return ok
+
+func _sail_in_frustum(layout: CockpitLayout) -> bool:
+	# Project window is 1280×720. Headless may report a smaller root viewport.
+	# A child viewport of that size is the desktop aspect the fallback uses.
+	var sub := SubViewport.new()
+	sub.name = "CockpitFrustumViewport"
+	sub.size = Vector2i(1280, 720)
+	sub.own_world_3d = false
+	root.add_child(sub)
+	var seated := layout.get_node("Origin_Seated") as Node3D
+	var rig := Node3D.new()
+	rig.position = seated.global_position
+	sub.add_child(rig)
+	var cam := Camera3D.new()
+	cam.position = CockpitLayout.DESKTOP_EYE_LOCAL_M
+	cam.far = 3000.0
+	rig.add_child(cam)
+	rig.force_update_transform()
+	cam.force_update_transform()
+	cam.make_current()
+	var target := (layout.get_node("Sail_View_Target") as Node3D).global_position
+	var vp := cam.get_viewport().get_visible_rect().size
+	var inside := cam.is_position_in_frustum(target)
+	print("cockpit sail view target ", target, " camera ", cam.global_position, " viewport ", vp, " frustum ", "OK" if inside else "FAIL")
+	return inside
+
+func _cockpit_names(layout: CockpitLayout) -> bool:
+	var allowed := {
+		BoatSpec.NAME_EN: true,
+		BoatSpec.NAME_FR: true,
+		layout.boat_name_text(): true,
+	}
+	var saw := false
+	var stack: Array[Node] = [layout]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is Label3D:
+			saw = true
+			var text := (n as Label3D).text
+			if not allowed.has(text):
+				print("FAIL cockpit label [", text, "]")
+				return false
+	if not saw:
+		print("FAIL cockpit has no name label")
+		return false
+	print("cockpit names OK (NAME_EN/NAME_FR only; tree scan is brand-guard)")
+	return true
+
+func _cockpit_doc() -> bool:
+	var root_path := ProjectSettings.globalize_path("res://").get_base_dir().get_base_dir()
+	var path := root_path.path_join("docs/COCKPIT-LAYOUT.md")
+	if not FileAccess.file_exists(path):
+		print("FAIL cockpit doc missing")
+		return false
+	var text := FileAccess.get_file_as_string(path)
+	var needles := [
+		"| Item | Value | Status | Source or basis |",
+		"13.9",
+		"7.35",
+		"1.65",
+		"0.415",
+		"0.777",
+		"1.192",
+		"1.592",
+		"0.40",
+		"0.610",
+		"1.24",
+		"1.175",
+		"0.95",
+		"1.225",
+		"3.6",
+		"published",
+		"estimate",
+		"ESTIMATE (layout choice, no source)",
+		BoatSpec.NAME_EN,
+		BoatSpec.NAME_FR,
+		"https://www.nasa.gov/wp-content/uploads/2023/12/ochmo-hb-004-rev-a-dec2023.pdf",
+	]
+	var ok := true
+	for needle in needles:
+		if text.find(str(needle)) < 0:
+			print("FAIL cockpit doc missing ", needle)
+			ok = false
+	if ok:
+		print("cockpit doc OK")
+	return ok
+
+## PICO-20 anchor positions, within 0.1 mm. Formulas stay in cockpit_layout.gd.
+func _pico20_anchors(layout: CockpitLayout) -> bool:
+	var helm := Vector3(0.0, 2.175, 2.99)
+	var expect := {
+		"Origin_Seated": Vector3(0.0, 1.25, 3.6),
+		"Origin_Standing": Vector3(0.0, 1.65, 3.6),
+		"Helm": helm,
+		"Instruments_Panel": helm + Vector3(0.0, 0.28, 0.0),
+		"Sail_View_Target": Vector3(0.0, 4.5, -1.4),
+		"Hull_Port": Vector3(-3.055, -0.2375, 0.0),
+		"Hull_Starboard": Vector3(3.055, -0.2375, 0.0),
+		"Bridgedeck": Vector3(0.0, 1.05, 0.4),
+	}
+	var ok := true
+	for anchor_name in expect:
+		var got := (layout.get_node(str(anchor_name)) as Node3D).position
+		var want: Vector3 = expect[anchor_name]
+		var dist := got.distance_to(want)
+		var good := dist <= 0.0001
+		if not good:
+			print("FAIL anchor ", anchor_name, " ", got, " vs ", want, " dist ", dist)
+		ok = ok and good
+	var boom := layout.get_node_or_null("Boom")
+	var boom_ok := boom != null
+	if not boom_ok:
+		print("FAIL Boom node missing")
+	ok = ok and boom_ok
+	if ok:
+		print("cockpit PICO-20 anchors within 1e-4 m")
+	return ok
+
+## Triangles from mesh arrays. Draw calls = surfaces × instances.
+func _boat_budget(layout: Node) -> bool:
+	var tris := 0
+	var draws := 0
+	var mats := {}
+	var stack: Array[Node] = [layout]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			var mesh := mi.mesh
+			if mesh == null:
+				print("FAIL boat mesh missing on ", mi.name)
+				return false
+			var surfaces := mesh.get_surface_count()
+			draws += surfaces
+			for s in surfaces:
+				tris += _surface_tris(mesh, s)
+				var mat: Material = mi.get_surface_override_material(s)
+				if mat == null:
+					mat = mesh.surface_get_material(s)
+				if mat == null:
+					mat = mi.material_override
+				if mat == null:
+					print("FAIL boat surface without material ", mi.name)
+					return false
+				mats[mat.get_instance_id()] = mat
+	var mat_ok := true
+	for id in mats:
+		var mat: Material = mats[id]
+		if not (mat is StandardMaterial3D):
+			print("FAIL boat material is not StandardMaterial3D")
+			mat_ok = false
+			continue
+		var sm := mat as StandardMaterial3D
+		if sm.albedo_texture != null or sm.normal_texture != null or sm.roughness_texture != null or sm.metallic_texture != null or sm.ao_texture != null:
+			print("FAIL boat material has a texture")
+			mat_ok = false
+	var tri_ok := tris > 0 and tris <= 30000
+	var draw_ok := draws > 0 and draws <= 12
+	var count_ok := mats.size() > 0 and mats.size() <= 4
+	print("boat triangles ", tris, " (limit 30000) ", "OK" if tri_ok else "FAIL")
+	print("boat draw calls ", draws, " (limit 12) ", "OK" if draw_ok else "FAIL")
+	print("boat materials ", mats.size(), " (limit 4) ", "OK" if count_ok and mat_ok else "FAIL")
+	return tri_ok and draw_ok and count_ok and mat_ok
+
+func _surface_tris(mesh: Mesh, surf: int) -> int:
+	var arrays: Array = mesh.surface_get_arrays(surf)
+	var idx = arrays[Mesh.ARRAY_INDEX]
+	if idx is PackedInt32Array and (idx as PackedInt32Array).size() > 0:
+		return (idx as PackedInt32Array).size() / 3
+	var verts = arrays[Mesh.ARRAY_VERTEX]
+	if verts is PackedVector3Array:
+		return (verts as PackedVector3Array).size() / 3
+	return 0
+
+func _perf_budget_doc() -> bool:
+	var root_path := ProjectSettings.globalize_path("res://").get_base_dir().get_base_dir()
+	var path := root_path.path_join("docs/PERF-BUDGET.md")
+	if not FileAccess.file_exists(path):
+		print("FAIL PERF-BUDGET.md missing")
+		return false
+	var text := FileAccess.get_file_as_string(path)
+	var needles := [
+		"30 fps",
+		"50 ms",
+		"2 min",
+		"ANR",
+		"crash",
+		"4 %",
+		"30 000",
+		"12",
+		"provisional — to confirm with PICO-12 figures in PICO-11",
+	]
+	var ok := true
+	for needle in needles:
+		if text.find(needle) < 0:
+			print("FAIL PERF-BUDGET missing ", needle)
+			ok = false
+	if ok:
+		print("PERF-BUDGET doc OK")
+	return ok
+
+## NOAA solar position, baked time/position, and the CC0 sky file.
+## Printed by https://gml.noaa.gov/grad/solcalc/ (page script main.js, read 2026-12-07).
+## The page rounds with floor(x*100+0.5)/100. Tolerance here is 0.05 degrees.
+## The acceptance limit is 0.5 degrees. Azimuth uses the shorter arc.
+## 1. 2010-06-21 19:00:00 UTC, lat 40, lon -105 -> elevation 73.44, azimuth 178.53
+## 2. 2026-12-10 12:00:00 UTC, lat 46.1541, lon -1.167 -> elevation 20.95, azimuth 180.63
+## 3. 2026-01-15 18:00:00 UTC, lat -33.9, lon 18.4 -> elevation -0.38, azimuth 243.80
+func _sky_sun() -> bool:
+	var ok := true
+	var cases := [
+		[2010, 6, 21, 19, 0, 0, 40.0, -105.0, 73.44, 178.53],
+		[2026, 12, 10, 12, 0, 0, 46.1541, -1.167, 20.95, 180.63],
+		[2026, 1, 15, 18, 0, 0, -33.9, 18.4, -0.38, 243.80],
+	]
+	for c in cases:
+		var utc := _sky_unix(int(c[0]), int(c[1]), int(c[2]), int(c[3]), int(c[4]), int(c[5]))
+		var pos := SkySun.solar_position(utc, float(c[6]), float(c[7]))
+		var el_ok := absf(pos.x - float(c[8])) <= 0.05
+		var az_ok := _ang_delta(pos.y, float(c[9])) <= 0.05
+		print("sun ", c[0], "-", c[1], "-", c[2], " ", c[3], ":00 UTC el ", pos.x, " az ", pos.y, " ", "OK" if el_ok and az_ok else "FAIL")
+		ok = ok and el_ok and az_ok
+	var nan_pos := SkySun.solar_position(NAN, 40.0, -105.0)
+	var nan_ok := is_nan(nan_pos.x) and is_nan(nan_pos.y)
+	print("sun non-finite ", "OK" if nan_ok else "FAIL")
+	ok = ok and nan_ok
+
+	var leg := _read_json("res://data/leg-larochelle-60nm.json")
+	var forecast := _read_json("res://data/weather-forecast-2026-12-10.json")
+	var at0 := SkySun.baked_sample(forecast, leg, 0.0, 0.0)
+	var at0_ok := bool(at0["ok"]) and is_equal_approx(float(at0["lat_deg"]), 46.1541) and is_equal_approx(float(at0["lon_deg"]), -1.167)
+	at0_ok = at0_ok and absf(float(at0["utc_unix"]) - _sky_unix(2026, 12, 10, 0, 0, 0)) < 0.5
+	print("sun bake nm0 ", "OK" if at0_ok else "FAIL")
+	ok = ok and at0_ok
+	var mid := SkySun.baked_sample(forecast, leg, 1.11, 0.0)
+	var mid_ok := bool(mid["ok"]) and absf(float(mid["lat_deg"]) - 46.145365) < 0.00002 and absf(float(mid["lon_deg"]) - (-1.19056)) < 0.00002
+	print("sun bake midpoint ", mid["lat_deg"], " ", mid["lon_deg"], " ", "OK" if mid_ok else "FAIL")
+	ok = ok and mid_ok
+	var at60 := SkySun.baked_sample(forecast, leg, 60.0, 12.0 * 3600.0)
+	var at60_ok := bool(at60["ok"]) and is_equal_approx(float(at60["lat_deg"]), 45.9327) and is_equal_approx(float(at60["lon_deg"]), -2.22468)
+	at60_ok = at60_ok and absf(float(at60["utc_unix"]) - _sky_unix(2026, 12, 10, 12, 0, 0)) < 0.5
+	print("sun bake nm60 ", at60["lon_deg"], " ", "OK" if at60_ok else "FAIL")
+	ok = ok and at60_ok
+	var clim := _read_json("res://data/weather-climatology-2027-05-15.json")
+	var clim_s := SkySun.baked_sample(clim, leg, 0.0, 0.0)
+	var clim_ok := not bool(clim_s["ok"])
+	print("sun climatology n/a ", "OK" if clim_ok else "FAIL")
+	ok = ok and clim_ok
+	var hole := SkySun.baked_sample({}, {"points": [{"nm": 0.0, "lat": null, "lon": 1.0}]}, 0.0, 0.0)
+	var hole_ok := not bool(hole["ok"])
+	print("sun missing position ", "OK" if hole_ok else "FAIL")
+	ok = ok and hole_ok
+
+	var node := SkySun.new()
+	root.add_child(node)
+	var day_utc := _sky_unix(2026, 12, 10, 12, 0, 0)
+	node.set_sample(day_utc, 46.1541, -1.167, true)
+	var day_ok := not node.is_na and is_equal_approx(node.sun.light_energy, SkySun.DAY_SUN_ENERGY)
+	day_ok = day_ok and is_equal_approx(node.sky_mat.energy_multiplier, SkySun.DAY_SKY_ENERGY)
+	var night_utc := _sky_unix(2026, 1, 15, 18, 0, 0)
+	node.set_sample(night_utc, -33.9, 18.4, true)
+	var night_ok := not node.is_na and node.applied_elevation < 0.0
+	night_ok = night_ok and is_equal_approx(node.sun.light_energy, SkySun.NIGHT_SUN_ENERGY)
+	night_ok = night_ok and is_equal_approx(node.sky_mat.energy_multiplier, SkySun.NIGHT_SKY_ENERGY)
+	night_ok = night_ok and node.sun.light_color == Color.WHITE
+	var lights := 0
+	for child in node.get_children():
+		if child is DirectionalLight3D:
+			lights += 1
+		if str(child.name).to_lower().find("moon") >= 0:
+			night_ok = false
+	night_ok = night_ok and lights == 1
+	var env := (node.get_node("WorldEnvironment") as WorldEnvironment).environment
+	var tone_ok := env.tonemap_mode == Environment.TONE_MAPPER_FILMIC and is_equal_approx(env.tonemap_exposure, SkySun.EXPOSURE)
+	tone_ok = tone_ok and env.sky_rotation == Vector3.ZERO and env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY
+	print("sun day/night/filmic ", "OK" if day_ok and night_ok and tone_ok else "FAIL")
+	ok = ok and day_ok and night_ok and tone_ok
+
+	var guessed := SkySun.solar_position(day_utc, 40.0, -105.0)
+	var lines_before := node.logged_lines.size()
+	node.set_sample(day_utc, 40.0, -105.0, false)
+	node.set_sample(NAN, NAN, NAN, false)
+	var na_ok := node.is_na and node.logged_lines.size() == lines_before + 1
+	na_ok = na_ok and node.logged_lines[node.logged_lines.size() - 1] == "bmsail: sun n/a"
+	na_ok = na_ok and is_equal_approx(node.applied_elevation, SkySun.DEFAULT_ELEVATION_DEG)
+	na_ok = na_ok and is_equal_approx(node.applied_azimuth, SkySun.DEFAULT_AZIMUTH_DEG)
+	na_ok = na_ok and (absf(node.applied_elevation - guessed.x) > 1.0 or _ang_delta(node.applied_azimuth, guessed.y) > 1.0)
+	na_ok = na_ok and is_equal_approx(node.sun.light_energy, SkySun.DAY_SUN_ENERGY)
+	print("sun missing input n/a ", "OK" if na_ok else "FAIL")
+	ok = ok and na_ok
+	var credits_ok := SkySun.CREDIT_EN.find("CC0") >= 0 and SkySun.CREDIT_FR.find("CC0") >= 0 and SkySun.CREDIT_EN != SkySun.CREDIT_FR
+	print("sun credits ", "OK" if credits_ok else "FAIL")
+	ok = ok and credits_ok
+	ok = _sky_file() and ok
+	node.queue_free()
+	return ok
+
+func _sky_unix(year: int, month: int, day: int, hour: int, minute: int, second: int) -> float:
+	return float(Time.get_unix_time_from_datetime_dict({
+		"year": year, "month": month, "day": day, "hour": hour, "minute": minute, "second": second,
+	}))
+
+func _ang_delta(got: float, expected: float) -> float:
+	return absf(fposmod(got - expected + 180.0, 360.0) - 180.0)
+
+func _sky_file() -> bool:
+	var path := "res://assets/sky/kloofendal_overcast_puresky_1k.hdr"
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		print("FAIL sky file missing")
+		return false
+	var nbytes := f.get_length()
+	var head := f.get_buffer(1024).get_string_from_utf8()
+	f.close()
+	var re := RegEx.new()
+	re.compile("-Y\\s+(\\d+)\\s+\\+X\\s+(\\d+)")
+	var found := re.search(head)
+	if found == null:
+		print("FAIL sky header")
+		return false
+	var height := int(found.get_string(1))
+	var width := int(found.get_string(2))
+	var size_ok := nbytes <= SkySun.HDRI_BYTE_CAP and width <= 2048 and height <= 2048 and width > 0 and height > 0
+	print("sky file ", width, "x", height, " bytes ", nbytes, " ", "OK" if size_ok else "FAIL")
+	var ok := size_ok
+	var imported := ProjectSettings.globalize_path("res://.godot/imported")
+	var dir := DirAccess.open(imported)
+	if dir == null:
+		print("FAIL sky import cache missing")
+		return false
+	var saw := false
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if name.begins_with("kloofendal_overcast_puresky_1k.hdr") and name.ends_with(".ctex"):
+			saw = true
+			var packed := FileAccess.open(imported.path_join(name), FileAccess.READ)
+			var packed_n := packed.get_length()
+			packed.close()
+			var packed_ok := packed_n <= SkySun.HDRI_BYTE_CAP
+			print("sky import ", name, " bytes ", packed_n, " ", "OK" if packed_ok else "FAIL")
+			ok = ok and packed_ok
+		name = dir.get_next()
+	dir.list_dir_end()
+	if not saw:
+		print("FAIL sky ctex missing")
+		ok = false
+	return ok
+
+## Published polar anchors through BoatPhysics, NaN, lag, wave factor, wind identity.
+## Tolerance on the four published points is 0.35 kn, the same band as the polar table check.
+
+func _boat_physics(polar_table: Polar) -> bool:
+	var ok := true
+	ok = _physics_points(polar_table) and ok
+	ok = _physics_nan(polar_table) and ok
+	ok = _physics_steady(polar_table) and ok
+	ok = _physics_wave(polar_table) and ok
+	ok = _physics_wind(polar_table) and ok
+	ok = _physics_hud() and ok
+	ok = _physics_rejected_peak() and ok
+	return ok
+
+func _physics_points(polar_table: Polar) -> bool:
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var points := {
+		"TWA 90 TWS 11.5": [90.0, 11.5, 7.8, false],
+		"TWA 90 TWS 14": [90.0, 14.0, 8.5, false],
+		"TWA 55 TWS 22.5": [55.0, 22.5, 8.3, true],
+		"TWA 120 TWS 22.5": [120.0, 22.5, 10.0, false],
+	}
+	var ok := true
+	for name in points:
+		var c: Array = points[name]
+		var twa := float(c[0])
+		var tws := float(c[1])
+		var published := float(c[2])
+		var lower_bound: bool = bool(c[3])
+		var out := phys.step({}, twa, tws, 0.0, BoatPhysics.SUBSTEP_S)
+		var got := float(out["speed_kn"])
+		var table := polar_table.speed(twa, tws)
+		var good := is_finite(got) and absf(got - table) < 0.0001
+		good = good and absf(table - published) < 0.35
+		good = good and got <= table + 0.0001
+		if lower_bound:
+			good = good and got >= 8.0
+		print("physics ", name, " -> ", "%.2f" % got, " table ", "%.2f" % table, " published ~", published, " tol 0.35 ", "OK" if good else "FAIL")
+		ok = ok and good
+	return ok
+
+func _physics_nan(polar_table: Polar) -> bool:
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var ok := true
+	var cases := [[NAN, 14.0], [90.0, NAN], [NAN, NAN]]
+	for c in cases:
+		var state := {"speed_kn": 4.0, "remain_s": 0.0}
+		var out := phys.step(state, float(c[0]), float(c[1]), 1.0, BoatPhysics.SUBSTEP_S)
+		var good := is_nan(float(out["speed_kn"])) and is_nan(float(out["heel_deg"])) and is_nan(float(out["leeway_deg"]))
+		good = good and float(out["distance_nm"]) == 0.0
+		good = good and is_nan(float(state["speed_kn"]))
+		print("physics nan twa=", c[0], " tws=", c[1], " ", "OK" if good else "FAIL")
+		ok = ok and good
+	var neg := phys.step({}, 90.0, -3.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var neg_ok := is_nan(float(neg["speed_kn"])) and float(neg["distance_nm"]) == 0.0
+	print("physics negative tws ", "OK" if neg_ok else "FAIL")
+	ok = ok and neg_ok
+	var bare := BoatPhysics.new()
+	bare.polar = Polar.new()
+	var empty := bare.step({}, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var empty_ok := is_nan(float(empty["speed_kn"])) and float(empty["distance_nm"]) == 0.0
+	print("physics empty polar ", "OK" if empty_ok else "FAIL")
+	ok = ok and empty_ok
+	var scale_ok := BoatPhysics.SIM_TIME_SCALE == 1.0
+	var known := phys.step({}, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var spd := float(known["speed_kn"])
+	scale_ok = scale_ok and is_equal_approx(float(known["sim_dt_s"]), BoatPhysics.SUBSTEP_S)
+	scale_ok = scale_ok and is_equal_approx(float(known["distance_nm"]), spd * BoatPhysics.SUBSTEP_S / 3600.0)
+	print("physics sim_time_scale 1 ", "OK" if scale_ok else "FAIL")
+	ok = ok and scale_ok
+	return ok
+
+func _physics_steady(polar_table: Polar) -> bool:
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var state := {"speed_kn": 0.0, "remain_s": 0.0}
+	var first := phys.step(state, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var polar_kn := float(first["polar_kn"])
+	var lag_ok := float(first["speed_kn"]) > 0.0 and float(first["speed_kn"]) < polar_kn
+	var over := float(first["speed_kn"]) > polar_kn + 0.000001
+	for _i in 799:
+		var step := phys.step(state, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+		if float(step["speed_kn"]) > float(step["polar_kn"]) + 0.000001:
+			over = true
+		first = step
+	var steady := absf(float(first["speed_kn"]) - polar_kn * float(first["wave_factor"])) < 0.001
+	steady = steady and is_equal_approx(float(first["wave_factor"]), 1.0)
+	var high := {"speed_kn": 30.0, "remain_s": 0.0}
+	var capped := phys.step(high, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var cap_ok := float(capped["speed_kn"]) <= polar_kn + 0.000001
+	var good := lag_ok and steady and cap_ok and not over
+	print("physics steady hs0 ", "%.3f" % float(first["speed_kn"]), " polar ", "%.3f" % polar_kn, " ", "OK" if good else "FAIL")
+	return good
+
+func _physics_wave(polar_table: Polar) -> bool:
+	BoatPhysics.reset_wave_drag_notice()
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var calm := phys.step({}, 90.0, 14.0, 0.0, BoatPhysics.SUBSTEP_S)
+	var calm_ok := BoatPhysics.wave_drag_na_count == 0 and is_equal_approx(float(calm["wave_factor"]), 1.0)
+	var miss := phys.step({}, 90.0, 14.0, NAN, BoatPhysics.SUBSTEP_S)
+	var again := phys.step({}, 90.0, 14.0, NAN, BoatPhysics.SUBSTEP_S)
+	var miss_ok := is_equal_approx(float(miss["wave_factor"]), 1.0) and is_equal_approx(float(again["wave_factor"]), 1.0)
+	miss_ok = miss_ok and BoatPhysics.wave_drag_na_count == 1
+	miss_ok = miss_ok and BoatPhysics.wave_drag_na_line == "bmsail: wave drag n/a"
+	var neg := phys.step({}, 90.0, 14.0, -1.0, BoatPhysics.SUBSTEP_S)
+	miss_ok = miss_ok and is_equal_approx(float(neg["wave_factor"]), 1.0) and BoatPhysics.wave_drag_na_count == 1
+	var hs := 2.0
+	var ratio := hs / BoatSpec.LWL_M
+	var expect := 1.0 / (1.0 + BoatPhysics.WAVE_DRAG_K * ratio * ratio)
+	var state := {"speed_kn": 0.0, "remain_s": 0.0}
+	var last := {}
+	var over := false
+	for _i in 800:
+		last = phys.step(state, 90.0, 14.0, hs, BoatPhysics.SUBSTEP_S)
+		if float(last["speed_kn"]) > float(last["polar_kn"]) + 0.000001:
+			over = true
+	var target := float(last["polar_kn"]) * expect
+	var steady := absf(float(last["wave_factor"]) - expect) < 0.000001
+	steady = steady and absf(float(last["speed_kn"]) - target) < 0.001
+	steady = steady and float(last["speed_kn"]) <= float(last["polar_kn"]) + 0.000001
+	var good := calm_ok and miss_ok and steady and not over
+	print("physics wave steady ", "%.3f" % float(last["speed_kn"]), " target ", "%.3f" % target, " ", "OK" if good else "FAIL")
+	return good
+
+func _physics_wind(polar_table: Polar) -> bool:
+	var files := WeatherStore.list_baked()
+	if files.is_empty():
+		print("FAIL physics wind: no baked file")
+		return false
+	var store := WeatherStore.new()
+	if not store.load_file(files[0]):
+		print("FAIL physics wind load")
+		return false
+	var doc := _read_json(files[0])
+	var samples: Array = doc.get("samples", [])
+	if samples.is_empty():
+		print("FAIL physics wind samples")
+		return false
+	var sample: Dictionary = samples[0]
+	var hours: Array = sample["hours"]
+	var baked := NAN
+	var hour_i := -1
+	for i in hours.size():
+		var hour: Dictionary = hours[i]
+		if hour.get("wind_speed_10m") == null:
+			continue
+		baked = float(hour["wind_speed_10m"])
+		hour_i = i
+		break
+	if hour_i < 0 or is_nan(baked):
+		print("FAIL physics wind: no numeric TWS")
+		return false
+	var got := store.at(float(sample["nm"]), float(hour_i), "wind_speed_10m")
+	var phys := BoatPhysics.new()
+	phys.polar = polar_table
+	var out := phys.step({}, 90.0, got, 0.0, BoatPhysics.SUBSTEP_S)
+	var direct := polar_table.speed(90.0, baked)
+	# Counterfactual only: the same baked wind plus five percent. Not used as an input.
+	var boosted := polar_table.speed(90.0, baked * (1.0 + 0.05))
+	var good := got == baked
+	good = good and float(out["tws_kn"]) == baked
+	good = good and float(out["tws_kn"]) == got
+	good = good and float(out["polar_kn"]) == direct
+	good = good and (boosted == direct or float(out["polar_kn"]) != boosted)
+	print("physics wind baked=", baked, " store=", got, " polar=", out["polar_kn"], " boosted=", boosted, " ", "OK" if good else "FAIL")
+	return good
+
+func _physics_hud() -> bool:
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var en := BoatPhysics.hud_motion_line("en", NAN, NAN)
+	var fr := BoatPhysics.hud_motion_line("fr", NAN, NAN)
+	var shown := BoatPhysics.hud_motion_line("en", 2.0, -1.5)
+	var frn := BoatPhysics.hud_motion_line("fr", 2.0, 1.0)
+	var good := main_src.find("Vitesse (polaire ESTIMÉE)") >= 0
+	good = good and main_src.find("Speed (ESTIMATED polar)") >= 0
+	good = good and main_src.find("hud_motion_line") >= 0
+	good = good and en == "Heel (ESTIMATED) n/a°  ·  Leeway (ESTIMATED) n/a°"
+	good = good and fr == "Gîte (ESTIMÉE) n/a°  ·  Dérive (ESTIMÉE) n/a°"
+	good = good and shown.find("2.0") >= 0 and shown.find("-1.5") >= 0 and shown.find("ESTIMATED") >= 0
+	good = good and frn.find("Gîte") >= 0 and frn.find("Dérive") >= 0 and frn.find("ESTIMÉE") >= 0
+	print("physics HUD EN/FR ", "OK" if good else "FAIL")
+	if not good:
+		print("en=[", en, "] fr=[", fr, "]")
+	return good
+
+func _physics_rejected_peak() -> bool:
+	var raw := FileAccess.get_file_as_string("res://data/cruising-cat-46-estimate.txt")
+	var needle := "15." + "15"
+	var good := raw.find(needle) < 0
+	print("physics rejected peak absent ", "OK" if good else "FAIL")
+	return good

@@ -1,0 +1,22 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/cockpit_layout.gd" id="1"]
+
+[node name="Cockpit" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Origin_Seated" type="Marker3D" parent="."]
+
+[node name="Origin_Standing" type="Marker3D" parent="."]
+
+[node name="Helm" type="Marker3D" parent="."]
+
+[node name="Instruments_Panel" type="Marker3D" parent="."]
+
+[node name="Sail_View_Target" type="Marker3D" parent="."]
+
+[node name="Hull_Port" type="Marker3D" parent="."]
+
+[node name="Hull_Starboard" type="Marker3D" parent="."]
+
+[node name="Bridgedeck" type="Marker3D" parent="."]

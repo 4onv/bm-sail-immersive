@@ -153,8 +153,17 @@ class LicenceGuardTests(unittest.TestCase):
     def test_repository_tree_passes(self) -> None:
         result = _run(ROOT)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("licence-guard PASS", result.stdout)
-        self.assertIn("0 files", result.stdout)
+        listed = sum(
+            1
+            for folder in ("assets", "godot/assets")
+            if (ROOT / folder).is_dir()
+            for path in (ROOT / folder).rglob("*")
+            if path.is_file()
+        )
+        # The CC0 sky HDRI and its Godot import sidecar. An empty tree is
+        # covered by test_missing_asset_folders_pass_with_zero_files.
+        self.assertEqual(listed, 2)
+        self.assertIn("licence-guard PASS (%d files)" % listed, result.stdout)
 
     def test_apk_missing_entry_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

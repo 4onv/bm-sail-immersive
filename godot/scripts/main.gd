@@ -5,13 +5,17 @@ extends Node3D
 ##
 ## Desktop / emulator-without-XR keys:  Left/Right = previous/next baked departure date,
 ## L = FR/EN, Space = pause, [ / ] = voyage time scale. XR: A/B = next/previous date,
-## grip = language.
+## grip = language. Debug builds: Shift+F3, or menu+select on one controller,
+## toggles the performance overlay (hidden until then). See docs/PERF.md.
 
 const KN_TO_MS := 0.514444
 const BANNER_CLIMO_COLOR := Color(1.0, 0.6, 0.1)
+const COCKPIT_SCENE := preload("res://scenes/cockpit.tscn")
 
 var store := WeatherStore.new()
 var polar := Polar.new()
+var physics := BoatPhysics.new()
+var phys_state := {}
 var leg: Dictionary = {}
 var files: Array[String] = []
 var file_idx := 0
@@ -26,6 +30,7 @@ var boat: Boat
 var ocean: MeshInstance3D
 var ocean_mat: ShaderMaterial
 var cam: Camera3D
+var sky_sun: SkySun
 var xr_origin: XROrigin3D
 var hud: Label3D
 var banner: Label3D
@@ -33,10 +38,13 @@ var wind_player: AudioStreamPlayer
 var wind_gen: AudioStreamGeneratorPlayback
 var _lp := 0.0
 var _heading := 0.0
-var _boat_speed_kn := 0.0
+var _boat_speed_kn := NAN
+var _heel_deg := NAN
+var _leeway_deg := NAN
 
 func _ready() -> void:
 	polar.load_csv("res://data/cruising-cat-46-estimate.txt")
+	physics.polar = polar
 	leg = JSON.parse_string(FileAccess.get_file_as_string("res://data/leg-larochelle-60nm.json"))
 	files = WeatherStore.list_baked()
 	_build_world()
@@ -50,23 +58,13 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- world --
 func _build_world() -> void:
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
-	e.sky = sky
-	e.background_mode = Environment.BG_SKY
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.environment = e
-	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-35, -40, 0)
-	sun.light_energy = 1.1
-	add_child(sun)
+	sky_sun = $SkySun as SkySun
 
 	boat = Boat.new()
 	add_child(boat)
+	var cockpit := COCKPIT_SCENE.instantiate() as CockpitLayout
+	cockpit.name = "Cockpit"
+	boat.add_child(cockpit)
 
 	ocean = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -79,13 +77,15 @@ func _build_world() -> void:
 	ocean.material_override = ocean_mat
 	add_child(ocean)
 
-	# Helm seat. Y = 1.25 m is the existing design height of this origin,
-	# not a measured eye height. Local / seated OpenXR puts the tracked
-	# head on this node. The camera's local Y = 1.6 is the existing desktop
-	# offset; XRCamera3D tracking replaces it while Viewport.use_xr is true.
+	# XR origin on the cockpit anchor. Seated is the PICO-10 default.
+	# That anchor keeps the existing design height (not a measured eye height).
+	# Local / seated OpenXR puts the tracked head on this node.
+	# Standing is CockpitLayout.USE_STANDING_ORIGIN or BMSAIL_STANDING_ORIGIN=1.
+	# The UI toggle is PICO-51. The camera local Y = 1.6 is the existing
+	# desktop offset; XRCamera3D tracking replaces it while Viewport.use_xr is true.
 	xr_origin = XROrigin3D.new()
-	xr_origin.position = Vector3(0, 1.25, 3.6)
-	boat.add_child(xr_origin)
+	var origin_anchor := cockpit.get_node(cockpit.selected_origin_name()) as Node3D
+	origin_anchor.add_child(xr_origin)
 	cam = XRCamera3D.new()
 	cam.position = Vector3(0, 1.6, 0)
 	cam.far = 3000.0
@@ -124,6 +124,9 @@ func _try_start_xr() -> void:
 		c.tracker = hand
 		c.button_pressed.connect(_on_xr_button)
 		xr_origin.add_child(c)
+	var probe := preload("res://scripts/perf_probe.gd").new()
+	probe.name = "PerfProbe"
+	add_child(probe)
 
 func _on_xr_button(name: String) -> void:
 	match name:
@@ -165,6 +168,10 @@ func _load_index(i: int) -> void:
 		return
 	sim_s = 0.0
 	progress_nm = 0.0
+	phys_state = {}
+	_boat_speed_kn = NAN
+	_heel_deg = NAN
+	_leeway_deg = NAN
 	print("loaded ", files[file_idx], " mode=", store.mode())
 
 func _toggle_lang() -> void:
@@ -194,8 +201,10 @@ func _fmt(v: float, d := 1) -> String:
 func _process(dt: float) -> void:
 	scene_t += dt
 	if store.data.is_empty():
+		_push_sun()
 		return
 	var hour := sim_s / 3600.0
+	_push_sun()
 	var tws := store.at(progress_nm, hour, "wind_speed_10m")
 	var wdir := store.at(progress_nm, hour, "wind_direction_10m")
 	var gust := store.at(progress_nm, hour, "wind_gusts_10m")
@@ -207,24 +216,32 @@ func _process(dt: float) -> void:
 	var twa := NAN
 	if not is_nan(tws) and not is_nan(wdir):
 		twa = fposmod(wdir - _heading + 180.0, 360.0) - 180.0   # + = wind from starboard
-		_boat_speed_kn = polar.speed(twa, tws)
 		boat.set_trim(twa, twa < 0.0)
-	else:
-		_boat_speed_kn = 0.0   # no wind data -> no invented speed
+	var step := physics.step(phys_state, twa, tws, hs, dt)
+	_boat_speed_kn = float(step["speed_kn"])
+	_heel_deg = float(step["heel_deg"])
+	_leeway_deg = float(step["leeway_deg"])
 
+	# Unknown speed is n/a on the HUD. Distance for that frame is 0.
+	# sim_dt_s and distance_nm already include BoatPhysics.SIM_TIME_SCALE (1.0).
+	var sailed_kn := _boat_speed_kn if is_finite(_boat_speed_kn) else 0.0
 	if not paused:
-		sim_s += dt * time_scale
-		progress_nm += _boat_speed_kn * dt * time_scale / 3600.0
+		sim_s += float(step["sim_dt_s"]) * time_scale
+		progress_nm += float(step["distance_nm"]) * time_scale
 		var L := float(leg["length_nm"])
 		if progress_nm >= L or sim_s >= 48.0 * 3600.0:
 			_load_index(file_idx)   # leg finished: restart the same date (spike behaviour)
 			return
 
 	# Boat moves at its REAL speed through the world (no time scale on the visuals).
-	var fwd := Vector3(sin(deg_to_rad(_heading)), 0.0, -cos(deg_to_rad(_heading)))
+	# Leeway shifts the track. rotation.y stays on the route heading.
+	var track := _heading
+	if is_finite(_leeway_deg):
+		track = _heading + _leeway_deg
+	var fwd := Vector3(sin(deg_to_rad(track)), 0.0, -cos(deg_to_rad(track)))
 	boat.rotation.y = -deg_to_rad(_heading)
 	if not paused:
-		boat.position += fwd * _boat_speed_kn * KN_TO_MS * dt
+		boat.position += fwd * sailed_kn * KN_TO_MS * dt
 	# Unusable height, period, or direction: flat sea. No guessed swell.
 	# `per` is the only data-derived divisor in this file. It is used only when
 	# it is finite and strictly positive (a period of 0 would make the phase NaN).
@@ -241,6 +258,10 @@ func _process(dt: float) -> void:
 		boat.rotation.x = sin(ph) * deg_to_rad(1.6 * h) * absf(cos(rel))
 		boat.rotation.z = sin(ph + 1.2) * deg_to_rad(1.8 * h) * absf(sin(rel))
 		boat.position.y = sin(ph) * 0.35 * h
+
+	# Heel estimate, on this node. Not applied inside boat.gd.
+	if is_finite(_heel_deg):
+		boat.rotation.z += deg_to_rad(_heel_deg)
 
 	ocean.position = Vector3(snappedf(boat.position.x, 2.5), 0.0, snappedf(boat.position.z, 2.5))
 	# Shader uniforms must stay finite. A negative period is left as baked:
@@ -262,6 +283,15 @@ func _process(dt: float) -> void:
 	_fill_audio(tws)
 	_update_hud(tws, wdir, gust, hs, wvdir, wvper, twa)
 
+## Active baked sample: voyage seconds and the leg position at progress_nm.
+## Missing time or position is n/a inside SkySun. No date is invented here.
+func _push_sun() -> void:
+	if sky_sun == null:
+		return
+	var sample := SkySun.baked_sample(store.data, leg, progress_nm, sim_s)
+	sky_sun.set_sample(float(sample["utc_unix"]), float(sample["lat_deg"]), float(sample["lon_deg"]), bool(sample["ok"]))
+
+
 func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, wvper: float, twa: float) -> void:
 	var fr := lang == "fr"
 	var t := store.label(lang)
@@ -272,6 +302,7 @@ func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, 
 	lines.append(("Vent %s kn (rafales %s) de %s°" if fr else "Wind %s kn (gusts %s) from %s°") % [_fmt(tws), _fmt(gust), _fmt(wdir, 0)])
 	lines.append(SeaState.hud_line(lang, hs, wvper, wvdir))
 	lines.append(("Vitesse (polaire ESTIMÉE) %s kn  ·  %.1f / %.0f nm" if fr else "Speed (ESTIMATED polar) %s kn  ·  %.1f / %.0f nm") % [_fmt(_boat_speed_kn), progress_nm, float(leg["length_nm"])])
+	lines.append(BoatPhysics.hud_motion_line(lang, _heel_deg, _leeway_deg))
 	lines.append("Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS")
 	lines.append("[←/→ date · L FR/EN]" if not fr else "[←/→ date · L FR/EN]")
 	hud.text = "\n".join(lines)

@@ -45,6 +45,8 @@ Gradle is on because the Godot OpenXR Vendors installation notes require a Gradl
 godot --headless --path godot --export-debug "Android PICO (debug)" build/bm-sail-immersive-debug.apk
 ```
 
+Performance capture is [`docs/PERF.md`](docs/PERF.md). The scene prints `bmsail-perf:` on stdout. On Android the logcat tag is `godot` (`adb logcat -s godot`). The headless self-test only checks that line's format.
+
 Without an OpenXR runtime the scene stays on the desktop cockpit camera, so the headless self-test does not need a headset. Session startup is `godot/scripts/xr_boot.gd`, a child of the main scene (not an autoload). It logs `bmsail-xr:` lines: interface name, `initialize()` result, runtime name, refresh rate, and the reference space in use, then one line per signal `session_begun`, `session_visible`, `session_focussed`, `session_stopping`, and `pose_recentered`. The reference space is Local (seated). The helm origin stays at the existing design position `(0, 1.25, 3.6)`; 1.25 m is that design value, not a measurement. No runtime logs `bmsail-xr: fallback desktop`.
 
 ### Data and credits
@@ -56,8 +58,9 @@ Credits:
 - **Open-Meteo, CC BY 4.0**
 - **Copernicus Climate Change Service (C3S) ERA5, DOI 10.24381/cds.adbb2d47** (licence and attribution wording as in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md))
 - **NOAA GFS — no endorsement by NOAA implied**
+- **Sky: Kloofendal Overcast (Pure Sky) by Greg Zaal, Poly Haven, CC0.**
 
-Whether baked Open-Meteo data in this hackathon entry counts as non-commercial use is still pending, as recorded in [`docs/PLAN.md`](docs/PLAN.md) (6 Dec 2026). Until an answer arrives, the app keeps the baked files and the credits above.
+The on-screen credits panel is later (PICO-42). Whether baked Open-Meteo data in this hackathon entry counts as non-commercial use is still pending, as recorded in [`docs/PLAN.md`](docs/PLAN.md) (6 Dec 2026). Until an answer arrives, the app keeps the baked files and the credits above.
 
 Component licences: [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES) and [`ASSETS.md`](ASSETS.md).
 
@@ -122,6 +125,8 @@ Gradle est activé parce que les notes d'installation du plugin Godot OpenXR Ven
 godot --headless --path godot --export-debug "Android PICO (debug)" build/bm-sail-immersive-debug.apk
 ```
 
+La capture de performance est dans [`docs/PERF.md`](docs/PERF.md). La scène écrit `bmsail-perf:` sur la sortie standard. Sur Android le tag logcat est `godot` (`adb logcat -s godot`). L'autotest headless ne vérifie que le format de cette ligne.
+
 Sans runtime OpenXR, la scène reste sur la caméra de cockpit de bureau : l'autotest headless n'a pas besoin d'un casque. Le démarrage de session est `godot/scripts/xr_boot.gd`, un enfant de la scène principale (pas un autoload). Il écrit des lignes `bmsail-xr:` : nom d'interface, résultat de `initialize()`, nom du runtime, taux de rafraîchissement, et espace de référence réellement utilisé, puis une ligne par signal `session_begun`, `session_visible`, `session_focussed`, `session_stopping` et `pose_recentered`. L'espace de référence est Local (assis). L'origine de la barre reste à la position de conception existante `(0, 1.25, 3.6)` ; 1,25 m est cette valeur de conception, pas une mesure. Sans runtime, la ligne est `bmsail-xr: fallback desktop`.
 
 ### Données et crédits
@@ -133,8 +138,9 @@ Crédits :
 - **Open-Meteo, CC BY 4.0**
 - **Copernicus Climate Change Service (C3S) ERA5, DOI 10.24381/cds.adbb2d47** (libellé de licence et d’attribution comme dans [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md))
 - **NOAA GFS — aucun aval de la NOAA n’est impliqué**
+- **Ciel : Kloofendal Overcast (Pure Sky), Greg Zaal, Poly Haven, CC0.**
 
-La question de savoir si des données Open-Meteo intégrées dans cette participation au hackathon comptent comme un usage non commercial est encore en attente, comme indiqué dans [`docs/PLAN.md`](docs/PLAN.md) (6 déc. 2026). Jusqu’à la réponse, l’application conserve les fichiers intégrés et les crédits ci-dessus.
+Le panneau de crédits à l’écran viendra plus tard (PICO-42). La question de savoir si des données Open-Meteo intégrées dans cette participation au hackathon comptent comme un usage non commercial est encore en attente, comme indiqué dans [`docs/PLAN.md`](docs/PLAN.md) (6 déc. 2026). Jusqu’à la réponse, l’application conserve les fichiers intégrés et les crédits ci-dessus.
 
 Licences des composants : [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES) et [`ASSETS.md`](ASSETS.md).
 

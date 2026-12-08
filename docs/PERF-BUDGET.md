@@ -1,0 +1,31 @@
+# Performance budget
+
+Targets for the spike, and a provisional triangle and draw-call budget for the home-made boat. This file does not record an emulator measurement. [`PERF.md`](PERF.md) is the log format only. No cell in the S4 table of [`PLAN.md`](PLAN.md) is filled here.
+
+## Spike targets (RULES §9)
+
+The association's full RULES copy is not in this repository. The figures below are the spike success criteria already stated in [`PLAN.md`](PLAN.md) (items 1–3), which this budget treats as RULES §9:
+
+| Target | Figure |
+|---|---|
+| Average frame rate | ≥ 30 fps over 2 minutes |
+| 95th-percentile frame time | < 50 ms over 2 minutes |
+| ANR | none in 10 minutes, including cold start |
+| Crash buffer | empty (`adb logcat -b crash`) |
+| HUD text | height ≥ 4 % of a 1080p frame |
+
+These rows are targets. They are not a measured frame rate.
+
+## Provisional boat budget
+
+Label: provisional — to confirm with PICO-12 figures in PICO-11.
+
+The whole boat is the cockpit scene: hulls, deck, coachroof, cockpit well, trampolines, mast, boom, sail, rudders, stub keels, and the helm furniture that lives on that scene.
+
+| Limit | Value | How it is counted |
+|---|---|---|
+| Triangles | ≤ 30 000 | Sum, over every surface of every mesh, of the index-array length divided by 3. With no index array, the vertex-array length divided by 3. |
+| Draw calls | ≤ 12 | Surfaces × instances. Each `MeshInstance3D` adds `get_surface_count()`. This is not a GPU batch count. |
+| Materials | ≤ 4 | Distinct `StandardMaterial3D` resources. Flat `albedo_color` only. No albedo, normal, roughness, metallic, or ambient-occlusion texture. |
+
+The headless self-test loads the cockpit scene and fails if the boat is outside this budget.
