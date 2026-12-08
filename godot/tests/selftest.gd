@@ -494,6 +494,14 @@ func _cockpit() -> bool:
 	var box_ok := dx <= 0.02 and dz <= 0.02 and box.size.x > 1.0 and box.size.z > 1.0
 	print("cockpit bbox x=", box.size.x, " z=", box.size.z, " beam_err=", dx, " loa_err=", dz, " ", "OK" if box_ok else "FAIL")
 	ok = ok and box_ok
+	var ymin := box.position.y
+	var draft_err := absf(ymin - (-BoatSpec.DRAFT_M)) / BoatSpec.DRAFT_M
+	var draft_ok := draft_err <= 0.02
+	print("cockpit draft ymin=", ymin, " err=", draft_err, " ", "OK" if draft_ok else "FAIL")
+	ok = ok and draft_ok
+	ok = _pico20_anchors(layout) and ok
+	ok = _boat_budget(layout) and ok
+	ok = _perf_budget_doc() and ok
 	ok = _sail_in_frustum(layout) and ok
 	ok = _cockpit_names(layout) and ok
 	ok = _cockpit_doc() and ok
@@ -592,4 +600,120 @@ func _cockpit_doc() -> bool:
 			ok = false
 	if ok:
 		print("cockpit doc OK")
+	return ok
+
+## PICO-20 anchor positions, within 0.1 mm. Formulas stay in cockpit_layout.gd.
+func _pico20_anchors(layout: CockpitLayout) -> bool:
+	var helm := Vector3(0.0, 2.175, 2.99)
+	var expect := {
+		"Origin_Seated": Vector3(0.0, 1.25, 3.6),
+		"Origin_Standing": Vector3(0.0, 1.65, 3.6),
+		"Helm": helm,
+		"Instruments_Panel": helm + Vector3(0.0, 0.28, 0.0),
+		"Sail_View_Target": Vector3(0.0, 4.5, -1.4),
+		"Hull_Port": Vector3(-3.055, -0.2375, 0.0),
+		"Hull_Starboard": Vector3(3.055, -0.2375, 0.0),
+		"Bridgedeck": Vector3(0.0, 1.05, 0.4),
+	}
+	var ok := true
+	for anchor_name in expect:
+		var got := (layout.get_node(str(anchor_name)) as Node3D).position
+		var want: Vector3 = expect[anchor_name]
+		var dist := got.distance_to(want)
+		var good := dist <= 0.0001
+		if not good:
+			print("FAIL anchor ", anchor_name, " ", got, " vs ", want, " dist ", dist)
+		ok = ok and good
+	var boom := layout.get_node_or_null("Boom")
+	var boom_ok := boom != null
+	if not boom_ok:
+		print("FAIL Boom node missing")
+	ok = ok and boom_ok
+	if ok:
+		print("cockpit PICO-20 anchors within 1e-4 m")
+	return ok
+
+## Triangles from mesh arrays. Draw calls = surfaces × instances.
+func _boat_budget(layout: Node) -> bool:
+	var tris := 0
+	var draws := 0
+	var mats := {}
+	var stack: Array[Node] = [layout]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			var mesh := mi.mesh
+			if mesh == null:
+				print("FAIL boat mesh missing on ", mi.name)
+				return false
+			var surfaces := mesh.get_surface_count()
+			draws += surfaces
+			for s in surfaces:
+				tris += _surface_tris(mesh, s)
+				var mat: Material = mi.get_surface_override_material(s)
+				if mat == null:
+					mat = mesh.surface_get_material(s)
+				if mat == null:
+					mat = mi.material_override
+				if mat == null:
+					print("FAIL boat surface without material ", mi.name)
+					return false
+				mats[mat.get_instance_id()] = mat
+	var mat_ok := true
+	for id in mats:
+		var mat: Material = mats[id]
+		if not (mat is StandardMaterial3D):
+			print("FAIL boat material is not StandardMaterial3D")
+			mat_ok = false
+			continue
+		var sm := mat as StandardMaterial3D
+		if sm.albedo_texture != null or sm.normal_texture != null or sm.roughness_texture != null or sm.metallic_texture != null or sm.ao_texture != null:
+			print("FAIL boat material has a texture")
+			mat_ok = false
+	var tri_ok := tris > 0 and tris <= 30000
+	var draw_ok := draws > 0 and draws <= 12
+	var count_ok := mats.size() > 0 and mats.size() <= 4
+	print("boat triangles ", tris, " (limit 30000) ", "OK" if tri_ok else "FAIL")
+	print("boat draw calls ", draws, " (limit 12) ", "OK" if draw_ok else "FAIL")
+	print("boat materials ", mats.size(), " (limit 4) ", "OK" if count_ok and mat_ok else "FAIL")
+	return tri_ok and draw_ok and count_ok and mat_ok
+
+func _surface_tris(mesh: Mesh, surf: int) -> int:
+	var arrays: Array = mesh.surface_get_arrays(surf)
+	var idx = arrays[Mesh.ARRAY_INDEX]
+	if idx is PackedInt32Array and (idx as PackedInt32Array).size() > 0:
+		return (idx as PackedInt32Array).size() / 3
+	var verts = arrays[Mesh.ARRAY_VERTEX]
+	if verts is PackedVector3Array:
+		return (verts as PackedVector3Array).size() / 3
+	return 0
+
+func _perf_budget_doc() -> bool:
+	var root_path := ProjectSettings.globalize_path("res://").get_base_dir().get_base_dir()
+	var path := root_path.path_join("docs/PERF-BUDGET.md")
+	if not FileAccess.file_exists(path):
+		print("FAIL PERF-BUDGET.md missing")
+		return false
+	var text := FileAccess.get_file_as_string(path)
+	var needles := [
+		"30 fps",
+		"50 ms",
+		"2 min",
+		"ANR",
+		"crash",
+		"4 %",
+		"30 000",
+		"12",
+		"provisional — to confirm with PICO-12 figures in PICO-11",
+	]
+	var ok := true
+	for needle in needles:
+		if text.find(needle) < 0:
+			print("FAIL PERF-BUDGET missing ", needle)
+			ok = false
+	if ok:
+		print("PERF-BUDGET doc OK")
 	return ok
