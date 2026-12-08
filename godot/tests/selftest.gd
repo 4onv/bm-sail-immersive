@@ -510,6 +510,7 @@ func _cockpit() -> bool:
 	ok = _sail_in_frustum(layout) and ok
 	ok = _cockpit_names(layout) and ok
 	ok = _cockpit_doc() and ok
+	ok = _pico22_props(layout) and ok
 	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	var main_ok := main_src.find("Vector3(0, 1.6, 0)") >= 0
 	main_ok = main_ok and main_src.find("selected_origin_name") >= 0
@@ -1485,4 +1486,110 @@ func _date_picker() -> bool:
 	wire_ok = wire_ok and main_src.find("KEY_B: _load_index(file_idx - 1)") >= 0
 	print("date main.gd keeps B/N and wires the list ", "OK" if wire_ok else "FAIL")
 	ok = ok and wire_ok
+	return ok
+
+## PICO-22 props. Helm axis tolerance: 1 degree, and the pivot stays within 1 mm of the centreline.
+func _pico22_props(layout: CockpitLayout) -> bool:
+	var ok := true
+	var required := {
+		"Helm/HelmWheel": "Helm",
+		"Helm/HelmWheel/HelmSpokes": "Helm",
+		"Helm/Pedestal": "Helm",
+		"Instruments_Panel/InstrumentPod": "Instruments_Panel",
+		"Bridgedeck/CockpitHardware": "Bridgedeck",
+		"Bridgedeck/Winches": "Bridgedeck",
+		"Bridgedeck/Cleats": "Bridgedeck",
+		"Bridgedeck/CockpitTable": "Bridgedeck",
+		"Bridgedeck/CompanionwayStep": "Bridgedeck",
+		"Hull_Port/BenchPort": "Hull_Port",
+		"Hull_Starboard/BenchStarboard": "Hull_Starboard",
+	}
+	for path in required:
+		var node := layout.get_node_or_null(str(path))
+		var good := node != null
+		if good:
+			var anchor := str(required[path])
+			good = node.get_parent() != null and (node.get_parent().name == anchor or (node.get_parent().get_parent() != null and node.get_parent().get_parent().name == anchor))
+		if not good:
+			print("FAIL prop missing or not under its anchor ", path)
+		ok = ok and good
+	if ok:
+		print("cockpit props under anchors OK")
+	var tris := 0
+	var draws := 0
+	for path in ["Helm/HelmWheel/HelmSpokes", "Instruments_Panel/InstrumentPod", "Bridgedeck/CockpitHardware", "Hull_Port/BenchPort", "Hull_Starboard/BenchStarboard"]:
+		var mi := layout.get_node_or_null(str(path)) as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			print("FAIL prop mesh ", path)
+			ok = false
+			continue
+		draws += mi.mesh.get_surface_count()
+		for s in mi.mesh.get_surface_count():
+			tris += _surface_tris(mi.mesh, s)
+		var mat: Material = mi.material_override
+		if mat == null or not (mat is StandardMaterial3D):
+			print("FAIL prop material ", path)
+			ok = false
+		elif (mat as StandardMaterial3D).albedo_texture != null:
+			print("FAIL prop texture ", path)
+			ok = false
+	var tri_ok := tris > 0 and tris <= 10000
+	var draw_ok := draws > 0 and draws <= 5
+	print("props triangles ", tris, " (limit 10000) ", "OK" if tri_ok else "FAIL")
+	print("props draw calls ", draws, " (limit 5) ", "OK" if draw_ok else "FAIL")
+	ok = ok and tri_ok and draw_ok
+	var pivot := layout.get_node_or_null("Helm/HelmWheel") as Node3D
+	var axis_ok := pivot != null
+	if axis_ok:
+		var axis := pivot.global_transform.basis.z.normalized()
+		var ang := rad_to_deg(axis.angle_to(Vector3(0, 0, 1)))
+		ang = minf(ang, 180.0 - ang)
+		var centre := absf(pivot.global_position.x)
+		axis_ok = ang <= 1.0 and centre <= 0.001
+		print("helm pivot axis angle ", ang, " deg (limit 1), centreline x ", centre, " (limit 0.001) ", "OK" if axis_ok else "FAIL")
+	else:
+		print("FAIL helm pivot missing")
+	ok = ok and axis_ok
+	var pod := layout.get_node_or_null("Instruments_Panel/InstrumentPod") as MeshInstance3D
+	var pod_ok := pod != null and pod.mesh != null
+	if pod_ok:
+		var box := pod.global_transform * pod.get_aabb()
+		var pod_top := box.position.y + box.size.y
+		var panel_top := (layout.get_node("Instruments_Panel") as Node3D).global_position.y + CockpitLayout.PANEL_HEIGHT_M * 0.5
+		var eye := (layout.get_node("Origin_Seated") as Node3D).global_position.y
+		pod_ok = pod_top <= panel_top + 0.001
+		print("instrument pod top ", pod_top, " panel top ", panel_top, " Origin_Seated eye ", eye, " pod above seated eye ", pod_top - eye, " ", "OK" if pod_ok else "FAIL")
+	else:
+		print("FAIL instrument pod missing")
+	ok = ok and pod_ok
+	var tex_ok := true
+	var dir := DirAccess.open("res://assets")
+	if dir != null:
+		tex_ok = _textures_within(dir, "res://assets") and tex_ok
+	print("prop textures <= 1024 px ", "OK" if tex_ok else "FAIL")
+	ok = ok and tex_ok
+	var budget := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").get_base_dir().get_base_dir().path_join("docs/PERF-BUDGET.md"))
+	var doc_ok := budget.find("10 000") >= 0 and budget.find("4 MB") >= 0
+	print("props budget doc ", "OK" if doc_ok else "FAIL")
+	ok = ok and doc_ok
+	return ok
+
+func _textures_within(dir: DirAccess, prefix: String) -> bool:
+	var ok := true
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		var path := prefix.path_join(name)
+		if dir.current_is_dir():
+			if name != "." and name != "..":
+				var sub := DirAccess.open(path)
+				if sub != null:
+					ok = _textures_within(sub, path) and ok
+		elif name.ends_with(".png") or name.ends_with(".jpg") or name.ends_with(".hdr") or name.ends_with(".webp"):
+			var img := Image.new()
+			if img.load(path) == OK and (img.get_width() > 1024 or img.get_height() > 1024):
+				print("FAIL texture larger than 1024 px ", path)
+				ok = false
+		name = dir.get_next()
+	dir.list_dir_end()
 	return ok

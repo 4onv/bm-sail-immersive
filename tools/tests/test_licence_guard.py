@@ -9,6 +9,32 @@ ROOT = Path(__file__).resolve().parents[2]
 GUARD = ROOT / "tools" / "licence_guard.py"
 
 
+
+def _expected_asset_files(root: Path) -> list[Path]:
+    """Asset files named by ASSETS.md, including a trailing /* glob."""
+    import fnmatch
+    text = (root / "ASSETS.md").read_text(encoding="utf-8")
+    patterns: list[str] = []
+    for line in text.splitlines():
+        if not line.strip().startswith("|"):
+            continue
+        for part in line.split("`"):
+            if part.startswith("assets/") or part.startswith("godot/assets/"):
+                patterns.append(part)
+    found: list[Path] = []
+    for folder in ("assets", "godot/assets"):
+        base = root / folder
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root).as_posix()
+            if any(fnmatch.fnmatch(rel, pat) or rel == pat for pat in patterns):
+                found.append(path)
+    return found
+
+
 def _run(root: Path, extra: list[str] | None = None) -> subprocess.CompletedProcess[str]:
     command = [sys.executable, str(GUARD), "--root", str(root)]
     if extra:
@@ -160,9 +186,10 @@ class LicenceGuardTests(unittest.TestCase):
             for path in (ROOT / folder).rglob("*")
             if path.is_file()
         )
-        # The CC0 sky HDRI and its Godot import sidecar. An empty tree is
-        # covered by test_missing_asset_folders_pass_with_zero_files.
-        self.assertEqual(listed, 2)
+        # Expected files come from ASSETS.md, not a fixed count of the two
+        # CC0 sky files. A later CC0 row is accepted when its files are listed.
+        expected = _expected_asset_files(ROOT)
+        self.assertEqual(listed, len(expected))
         self.assertIn("licence-guard PASS (%d files)" % listed, result.stdout)
 
     def test_apk_missing_entry_fails(self) -> None:

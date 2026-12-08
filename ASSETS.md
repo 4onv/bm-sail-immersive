@@ -14,3 +14,4 @@ Third-party licence texts: [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES).
 
 No marketplace asset, no brand, no logo. The boat silhouette deliberately avoids a builder's signature
 (hard-top, a production window pattern, a vertical bow, a forward cockpit).
+| Cockpit props (`godot/scripts/cockpit_props.gd`, PICO-22) | home-made helm spokes and pivot, blank instrument pod, winches, cleats, side benches and cushions, cockpit table and companionway step, built at load under the PICO-20 anchors. No downloaded model, no texture | CC0 (home-made) |
