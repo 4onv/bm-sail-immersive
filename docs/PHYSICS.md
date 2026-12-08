@@ -6,7 +6,9 @@ This is a simulation, not a navigation aid. It does not predict a safe course, a
 
 ## Step
 
-`BoatPhysics.step(state, twa_deg, tws_kn, hs_m, dt_s)`
+`BoatPhysics.step(state, twa_deg, tws_kn, hs_m, dt_s, time_scale = 1.0)`
+
+`dt_s` is real seconds. `time_scale` is the voyage clock from `main.gd`. `sim_dt = dt_s * SIM_TIME_SCALE * time_scale` (PICO-41). The speed lag, `sim_dt_s` and `distance_nm` all use `sim_dt`.
 
 | Output | Meaning |
 |---|---|
@@ -16,16 +18,18 @@ This is a simulation, not a navigation aid. It does not predict a safe course, a
 | `heel_deg` | Estimated heel. Positive lifts local +X (starboard side up, heel to port). |
 | `leeway_deg` | Estimated leeway. Added to the heading to form the track. The heading itself is not changed. |
 | `tws_kn` | The `tws_kn` argument, copied. |
-| `sim_dt_s` | `dt_s * SIM_TIME_SCALE` when `dt_s` is finite and positive, otherwise 0. |
+| `sim_dt_s` | `dt_s * SIM_TIME_SCALE * time_scale` when `dt_s` and `time_scale` are finite and positive, otherwise 0. |
 | `distance_nm` | `speed_kn * sim_dt_s / 3600` when the speed is finite, otherwise 0. |
 
-`main.gd` still multiplies sim time and distance by the existing voyage `time_scale` (default 120, keys `[` and `]`). That clock is not inside `BoatPhysics`. Visual motion stays `speed_kn` converted with the existing `0.514444` m/s per knot, times the frame `dt`, with no voyage scale.
+`main.gd` passes the existing voyage `time_scale` (default 120, keys `[` and `]`) to `step` and adds `sim_dt_s` and `distance_nm` as returned. It passes `dt_s = 0` while paused, so the lag stops with the voyage clock. Visual motion stays `speed_kn` converted with the existing `0.514444` m/s per knot, times the frame `dt`, with no voyage scale.
 
 ## Speed
 
 The polar sample is bilinear interpolation already implemented in `polar.gd`. This script does not replace that loader.
 
-A previous speed that is not finite has no history, so the first finite sample is the target. A finite previous speed, including 0, moves by a first-order lag on the fixed sub-step:
+**Scene start (PICO-41).** `main.gd` starts each date with `BoatPhysics.start_state()`, which is `speed_kn = 0`. The boat starts at 0 kn and accelerates through the lag.
+
+A previous speed that is not finite has no history, so the first finite sample is the target. This happens after a frame with missing wind, not at scene start. A finite previous speed, including 0, moves by a first-order lag on the fixed sub-step:
 
 `v = target + (v - target) * exp(-h / SPEED_LAG_S)`
 
@@ -37,9 +41,9 @@ A previous speed that is not finite has no history, so the first finite sample i
 
 | Name | Value | Basis |
 |---|---|---|
-| `SUBSTEP_S` | 0.05 s | Fixed physics sub-step (20 Hz). Not a measured boat time. A frame is split into slices of this length. A shorter remainder waits until the next frame. The loop is capped at 4000 slices so a bad `dt` cannot spin. |
+| `SUBSTEP_S` | 0.05 s | Fixed sub-step of sim time. Not a measured boat time. A frame's sim time is split into whole slices of this length; a shorter remainder waits until the next frame. The first slice caps a speed above the polar; the other slices are applied as one exact exponential step, so there is no loop and no slice cap at any voyage time scale. |
 | `SIM_TIME_SCALE` | 1.0 | Default. Multiplies sim time and distance only. Not a wind factor. |
-| `SPEED_LAG_S` | 4.0 s | ASSUMED. No acceleration time is published in `docs/POLAR_SOURCES.md` or `boat_spec.gd`. |
+| `SPEED_LAG_S` | 4.0 s | ASSUMED. No acceleration time is published in `docs/POLAR_SOURCES.md` or `boat_spec.gd`. Sim seconds since PICO-41: at the default ×120 voyage clock it takes 1/30 s of real time. |
 | `WAVE_DRAG_K` | 6.0 | ASSUMED. No wave-drag coefficient is published. |
 | `HEEL_PEAK_DEG` | 5° | ASSUMED clamp. No heel angle is published. |
 | `HEEL_TWS_REF_KN` | 14 kn | ASSUMED scale. 14 kn is the published sea-test wind at about 90° TWA. It is not a measured heel. |
@@ -81,6 +85,12 @@ Wind from starboard (`TWA > 0`) returns a positive angle. `main.gd` adds `deg_to
 
 Wind from starboard returns a negative angle. `main.gd` keeps `rotation.y` on the route heading and moves the boat along `heading + leeway_deg`. Leeway shifts the track, not the heading. It is not applied to voyage distance.
 
+## Helm and sheet (PICO-41)
+
+The heading passed to the true-wind angle is the helmed heading from `HelmInput` (`docs/CONTROLS.md`), not the leg course alone. Speed, heel and leeway follow from that angle through the same polar and formulas above.
+
+**Sheet trim.** The estimated polar already assumes a well-trimmed sail. No source in `docs/POLAR_SOURCES.md` gives a speed loss for a badly trimmed sheet, so no trim-loss coefficient is used. The user's boom angle is drawn, and the HUD shows `Sheet: over-trimmed / eased / trimmed` / `Écoute : bordée / choquée / réglée` against the automatic target `Boat.trim_target_deg` (the rule `|TWA| * 0.55`, clamped 8° to 88°, already used by `Boat.set_trim`). `BoatPhysics` has no sheet input, and speed is unchanged.
+
 ## What is not in the model
 
 - No multiplier on true wind. Baked `wind_speed_10m` is passed through. An ERA5 factor of 1.05 is not used.
@@ -88,6 +98,7 @@ Wind from starboard returns a negative angle. `main.gd` keeps `rotation.y` on th
 - No manufacturer's polar and no brand or builder name.
 - Gusts are shown on the HUD and are not a second speed.
 - Voyage `time_scale` is the existing user clock. It is not a hidden physics factor.
+- No speed loss from sheet trim (no published coefficient).
 
 ## HUD
 

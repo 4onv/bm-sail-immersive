@@ -31,7 +31,7 @@ python3 tools/bake_weather.py --depart 2027-05-15   # any date, past or future (
 python3 tools/polar_estimate.py                 # ESTIMATED polar from published test figures
 tools/sync_godot_data.sh                        # copy data into godot/data
 python3 tools/brand_guard.py                    # fail if a builder/brand name is in the tree or an APK
-godot --path godot                              # Godot 4.7.2 ; ←/→ date, L language, space pause
+godot --path godot                              # Godot 4.7.2 ; B/N date, L language, space pause, helm/sheet: docs/CONTROLS.md
 godot --headless --path godot --script tests/selftest.gd
 ```
 
@@ -111,7 +111,7 @@ python3 tools/bake_weather.py --depart 2027-05-15   # any date, past or future (
 python3 tools/polar_estimate.py                 # ESTIMATED polar from published test figures
 tools/sync_godot_data.sh                        # copy data into godot/data
 python3 tools/brand_guard.py                    # fail if a builder/brand name is in the tree or an APK
-godot --path godot                              # Godot 4.7.2 ; ←/→ date, L language, space pause
+godot --path godot                              # Godot 4.7.2 ; B/N date, L language, space pause, helm/sheet: docs/CONTROLS.md
 godot --headless --path godot --script tests/selftest.gd
 ```
 

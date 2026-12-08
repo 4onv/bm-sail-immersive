@@ -1,0 +1,73 @@
+# Controls (PICO-41)
+
+This is a simulation, not a navigation aid. The helm and the sheet change what the simulator shows. They do not give sailing advice.
+
+Code: `godot/scripts/helm_input.gd` (`HelmInput`, pure state, no nodes). Wiring: `godot/scripts/main.gd`. Desktop and gamepad bindings are the six InputMap actions in `godot/project.godot`. XR controller bindings use the existing OpenXR action map `godot/openxr_action_map.tres` (Godot's default map, unchanged by this task). Godot's XR action map page says the XR action map and Godot's InputMap are separate systems, so the XR inputs are read in `main.gd` from the action names and fed to the same `HelmInput` functions.
+
+## Actions
+
+| Action | EN | FR |
+|---|---|---|
+| `helm_left` | Helm to port | Barre à bâbord |
+| `helm_right` | Helm to starboard | Barre à tribord |
+| `sheet_in` | Sheet in (boom towards the centreline) | Border l'écoute |
+| `sheet_out` | Ease the sheet (boom out) | Choquer l'écoute |
+| `helm_centre` | Centre the helm (back to the course, smoothly) | Barre au centre |
+| `toggle_autopilot` | Autopilot on/off | Pilote auto marche/arrêt |
+
+## Bindings per device
+
+| Action | Keyboard (physical keys) | Gamepad | XR controllers (OpenXR action map) |
+|---|---|---|---|
+| `helm_left` | A or ← | left stick X, negative | `primary` (thumbstick) X < 0, either hand |
+| `helm_right` | D or → | left stick X, positive | `primary` (thumbstick) X > 0, either hand |
+| `sheet_in` | W | right trigger (`JOY_AXIS_TRIGGER_RIGHT`) | `trigger`, right hand |
+| `sheet_out` | S | left trigger (`JOY_AXIS_TRIGGER_LEFT`) | `trigger`, left hand |
+| `helm_centre` | C | left stick click (`JOY_BUTTON_LEFT_STICK`) | `primary_click` (thumbstick click), right hand |
+| `toggle_autopilot` | P | Y (`JOY_BUTTON_Y`) | `primary_click` (thumbstick click), left hand |
+
+Keys are bound by `physical_keycode`, which is a key position. The positions are A, D, W and S on a QWERTY layout and Q, D, Z and S on an AZERTY layout.
+
+On the PICO 4 controller profile (`/interaction_profiles/bytedance/pico4_controller`) the default action map binds `primary` to `input/thumbstick`, `primary_click` to `input/thumbstick/click` and `trigger` to `input/trigger/value`. These component paths are listed for `pico4_controller` in the Khronos `XR_BD_controller_interaction` source. The grip (`grip_click`) still switches the language, and A/X and B/Y still change the date. The squeeze is not used for the sheet, because it already switches the language.
+
+Other keys (unchanged except the date): B / N previous / next baked date (were ← / →, now the helm), L FR/EN, Space pause, `[` / `]` voyage time scale, Shift+F3 performance overlay (debug builds).
+
+**Hand tracking and eye input are not supported in v1.** The `godot_openxr_vendors` manual documents hand tracking only for Meta and eye tracking only for Android XR. It has no PICO hand or eye input page. `xr/openxr/extensions/hand_tracking` and `eye_gaze_interaction` stay `false`, and no manifest or permission flag is changed (office hour 9 Dec).
+
+## Behaviour
+
+- **Autopilot (default on).** The heading follows the leg course (`main.gd` `_course_at`). Any helm input switches to manual helm. Switching the autopilot back on brings the offset back to 0 at `CENTRE_RATE_DEG_S`, so the boat rejoins the course.
+- **Manual helm.** Helm input moves an offset from the leg course at `HELM_RATE_DEG_S`, clamped to ±`HELM_MAX_OFFSET_DEG`. Without input the offset stays. `helm_centre` brings it back to 0 smoothly and leaves the autopilot off.
+- **Heading.** The boat node turns towards `course + offset` at no more than `YAW_RATE_MAX_DEG_S`. This applies to helm turns and to course changes at leg points. The view rides on the boat, so it never snaps. Helm input never rolls the camera. The seated origin is unchanged. True wind angle, speed, heel and leeway are computed from this helmed heading (PICO-40 physics).
+- **Sheet.** The boom follows the existing automatic trim (`Boat.trim_target_deg`) until the sheet is used. After that the boom stays at the user's angle, between 8° and 88°, the clamp that `Boat.set_trim` already used. The HUD shows `Sheet: over-trimmed / eased / trimmed` / `Écoute : bordée / choquée / réglée` against the automatic target (`n/a` without wind). **Speed does not change with the sheet.** See `docs/PHYSICS.md`.
+- Helm and sheet rates are in real seconds (view comfort). The voyage clock does not speed them up.
+
+## Constants (all ASSUMED comfort or display values, none measured)
+
+| Name | Value | Basis |
+|---|---|---|
+| `HELM_RATE_DEG_S` | 10 °/s | ASSUMED comfort value. No helm or rudder rate is published for this generic boat. |
+| `HELM_MAX_OFFSET_DEG` | 60° | ASSUMED display and gameplay clamp. Not a boat figure. |
+| `CENTRE_RATE_DEG_S` | 6 °/s | ASSUMED comfort value for centring and for the autopilot rejoining the course. |
+| `YAW_RATE_MAX_DEG_S` | 6 °/s | ASSUMED comfort cap on the yaw of the boat and of the seated view. Not a measured turning rate. |
+| `SHEET_RATE_DEG_S` | 15 °/s | ASSUMED. Boom angle change per second at full input. |
+| `TRIM_TOLERANCE_DEG` | 5° | ASSUMED display tolerance for « réglée » / "trimmed". Display only. |
+| `XR_DEADZONE` / InputMap deadzone | 0.2 | ASSUMED. The default deadzone of `InputMap.add_action`. |
+
+## Verified headless vs emulator
+
+Verified headless (`godot --headless --path godot --script tests/selftest.gd`, CI `spike-ci`):
+
+- the six actions exist with at least one keyboard and one gamepad event each;
+- the offset clamp, smooth return to centre, autopilot rejoin, and the yaw-rate cap with no snap on a course jump;
+- the trim indicator states and the exact EN/FR strings, including `n/a` without wind, and no sheet or trim term in `boat_physics.gd`;
+- the 0 kn start, the speed lag on sim time (×1 and ×120 give the same speed after 4 s of sim time), the paused clock;
+- TWA recomputed from the helmed heading, and NaN wind giving `n/a`.
+
+Needs the emulator **[EMU]** (requested by the Testeur after merge via `EMULATOR_REQUESTED`):
+
+- [EMU] XR thumbstick X helm, triggers sheet, thumbstick clicks centre / autopilot on the simulated PICO controllers;
+- [EMU] the view comfort of helm turns in the headset view;
+- [EMU] the HUD helm and sheet line legibility in the headset view.
+
+Keyboard and gamepad were not tried on a physical device on the box. The headless run checks the InputMap, not real key presses.
