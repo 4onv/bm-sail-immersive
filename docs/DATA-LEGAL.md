@@ -4,7 +4,7 @@ Read on **2026-12-07**. Every terms sentence below is tied to a provider page th
 
 ## Résumé
 
-Les sources déjà dans l'application (Open-Meteo, ERA5 et ERA5-Ocean via Open-Meteo, GFS et GFS-Wave, MFWAM, route NAVIGUIDE) restent sous les licences citées plus bas, avec l'URL et la date de lecture. La question envoyée à Open-Meteo le 6 décembre 2026 à 23:42 (heure de Toronto) est **PENDING**. La section Answer vaut `n/a` : aucune réponse n'est rédigée ici. En attendant, l'application ne livre que le JSON déjà cuit, sans appel en direct, avec le crédit CC BY sur le HUD. Aucun nouveau téléchargement Open-Meteo (PICO-30b attend la réponse ou un go explicite). Si la réponse est négative ou toujours absente au gel du 15 janvier 2027 : (a) GFS / GFS-Wave publics NOAA, fichiers GRIB2, décodeur absent donc point ouvert, sans nouvelle dépendance ; (b) ERA5 direct au Climate Data Store, compte CDS = porte, go explicite de Clément ; (c) ne garder que les modes qu'une source permise couvre, et marquer les autres `n/a`. Clément décide pour chaque porte. La boucle enregistre.
+Les sources déjà dans l'application (Open-Meteo, ERA5 et ERA5-Ocean via Open-Meteo, GFS et GFS-Wave, MFWAM, route NAVIGUIDE) restent sous les licences citées plus bas, avec l'URL et la date de lecture. La question envoyée à Open-Meteo le 6 décembre 2026 à 23:42 (heure de Toronto) est **PENDING**. La section Answer vaut `n/a` : aucune réponse n'est rédigée ici. En attendant, l'application ne livre que le JSON déjà cuit, sans appel en direct, avec le crédit CC BY sur le HUD. Aucun nouveau téléchargement Open-Meteo (PICO-30b attend la réponse ou un go explicite). Si la réponse est négative ou toujours absente au moment de préparer la version candidate (release candidate) : (a) GFS / GFS-Wave publics NOAA, fichiers GRIB2, décodeur absent donc point ouvert, sans nouvelle dépendance ; (b) ERA5 direct au Climate Data Store, compte CDS = porte, go explicite de Clément ; (c) ne garder que les modes qu'une source permise couvre, et marquer les autres `n/a`. Clément décide pour chaque porte. La boucle enregistre.
 
 ## Sources in use today
 
@@ -174,7 +174,7 @@ CC BY credit stays on the HUD line quoted above. A Credits panel is not a contro
 
 ## Fallback if the answer is negative or still absent
 
-Freeze named by the PICO-32 brief: **15 January 2027**. That date is the brief's freeze for this choice. It is not a date printed on a provider page. The submission deadline in `PLAN.md` is a different date and is not this freeze.
+Condition with no date: this fallback applies if the Open-Meteo answer is negative or still absent when the release candidate is prepared. No freeze date is set here.
 
 If the Answer section is still `n/a`, or the recorded answer says the baked Open-Meteo data may not ship in the public APK, the association uses one of the options below. Clément chooses. This note records the options.
 
@@ -235,7 +235,7 @@ The NAVIGUIDE leg does not depend on Open-Meteo. Its licence row is unchanged. N
 
 Clément decides every gated item: the Open-Meteo answer's consequence, any new Open-Meteo download (PICO-30b), a CDS account, a GRIB decoder dependency, and which fallback ships. The loop records the decision in this file. The loop does not make it.
 
-The planner keeps this note current at each wave close: status, the Answer section (`n/a` or the reply, verbatim), and whether 15 January 2027 has been reached.
+The planner keeps this note current at each wave close: status, the Answer section (`n/a` or the reply, verbatim), and, when the release candidate is prepared, whether the answer is still absent.
 
 ## Open items
 
