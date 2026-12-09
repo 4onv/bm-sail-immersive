@@ -31,3 +31,7 @@ The whole boat is the cockpit scene: hulls, deck, coachroof, cockpit well, tramp
 The headless self-test loads the cockpit scene and fails if the boat is outside this budget.
 
 Ocean (PICO-23, logged separately from the boat budget, counted like the boat rows above): 51 842 triangles and 1 draw call before (400 m `PlaneMesh`, 160 × 160 subdivisions), 20 808 triangles and 1 draw call after (`OceanSurface` graded grid, same 400 m square); headless self-test count, not an emulator measurement, emulator fps stays [EMU].
+
+Sky export ceiling (PICO-24): the sky HDRI export stays ≤ 4 MB.
+
+Cockpit props (PICO-22): props ≤ 10 000 triangles and ≤ 5 draw calls, counted like the boat rows. They share the boat `StandardMaterial3D` colours. The headless self-test fails if the props are outside this budget.

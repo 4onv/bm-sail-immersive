@@ -111,3 +111,33 @@ Bow is up. Port is left. The outer rectangle is LOA by beam. The drawing is sche
 ```
 
 `Hull_Port` is the port hull centre (−X). `Hull_Starboard` is +X. `Bridgedeck` is the deck-box centre. `Origin_Seated` and `Origin_Standing` share the seat's X and Z.
+
+## Cockpit props (PICO-22)
+
+Home-made props in `godot/scripts/cockpit_props.gd`, parented under the existing anchors. The wheel ring and the pedestal stay the ones built by `boat_mesh.gd`. New lengths below are estimates, not builder plans.
+
+| Item | Value | Status | Source or basis |
+|---|---|---|---|
+| Helm spokes | 6 | estimate | layout choice, no source |
+| Spoke width | 0.028 m | estimate | layout choice, no source |
+| Hub radius | 0.045 m | estimate | layout choice, no source |
+| Winch radius | 0.07 m | estimate | layout choice, no source |
+| Winch height | 0.12 m | estimate | layout choice, no source |
+| Cleat length | 0.16 m | estimate | layout choice, no source |
+| Cleat width | 0.035 m | estimate | layout choice, no source |
+| Cleat height | 0.03 m | estimate | layout choice, no source |
+| Side bench width | 0.42 m | estimate | layout choice, no source |
+| Side bench depth | 1.15 m | estimate | layout choice, no source |
+| Bench cushion thickness | 0.06 m | estimate | layout choice, no source |
+| Cockpit table width | 0.55 m | estimate | layout choice, no source |
+| Cockpit table depth | 0.40 m | estimate | layout choice, no source |
+| Cockpit table thickness | 0.03 m | estimate | layout choice, no source |
+| Cockpit table height above sole | 0.62 m | estimate | layout choice, no source |
+| Companionway step width | 0.50 m | estimate | layout choice, no source |
+| Companionway step depth | 0.28 m | estimate | layout choice, no source |
+| Companionway step height | 0.16 m | estimate | layout choice, no source |
+| Instrument pod width | 0.36 m | estimate | layout choice, no source |
+| Instrument pod height | 0.16 m | estimate | layout choice, no source |
+| Instrument pod depth | 0.04 m | estimate | layout choice, no source |
+
+The instrument pod is blank. It shows no reading. Its top stays at or below the existing panel top, so it does not raise the panel.

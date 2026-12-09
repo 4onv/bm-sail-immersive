@@ -260,6 +260,7 @@ func _anchor(node_name: String, pos: Vector3) -> Node3D:
 func _build_meshes() -> void:
 	# Home-made ArrayMesh. Anchors above are not moved.
 	preload("res://scripts/boat_mesh.gd").new().attach(self)
+	preload("res://scripts/cockpit_props.gd").new().attach(self)
 
 func combined_mesh_aabb() -> AABB:
 	var box := AABB()
