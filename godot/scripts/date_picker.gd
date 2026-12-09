@@ -171,14 +171,13 @@ func label_of(result: Dictionary, lang: String) -> String:
 
 ## World-locked list text. Only baked departure dates are listed.
 func list_text(lang: String, selected_index: int, highlight_index: int, clock_utc: String = "") -> String:
-	var fr := lang == "fr"
 	var lines: PackedStringArray = []
-	lines.append("Dates enregistrées" if fr else "Baked dates")
+	lines.append(UiStrings.s("list_title", lang))
 	for i in entries.size():
 		var e: Dictionary = entries[i]
 		var shown := resolve(str(e["departure_date_utc"]), clock_utc)
 		var mark := ">" if i == highlight_index else " "
 		var cur := "*" if i == selected_index else " "
 		lines.append("%s%s %s  %s" % [mark, cur, str(e["departure_date_utc"]), label_of(shown, lang)])
-	lines.append("[,] liste  ·  , . surligner  ·  Entrée choisir" if fr else "[,] list  ·  , . highlight  ·  Enter choose")
+	lines.append(UiStrings.s("list_footer", lang))
 	return "\n".join(lines)

@@ -40,6 +40,8 @@ func _finish() -> void:
 	_ok = _ocean_surface() and _ok
 	_ok = _date_picker() and _ok
 	_ok = _pico25_sail_wake() and _ok
+	_ok = _pico42_hud_credits() and _ok
+	_ok = _pico42_legibility() and _ok
 	print("SELFTEST ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
 
@@ -1049,8 +1051,11 @@ func _physics_hud() -> bool:
 	var fr := BoatPhysics.hud_motion_line("fr", NAN, NAN)
 	var shown := BoatPhysics.hud_motion_line("en", 2.0, -1.5)
 	var frn := BoatPhysics.hud_motion_line("fr", 2.0, 1.0)
-	var good := main_src.find("Vitesse (polaire ESTIMÉE)") >= 0
-	good = good and main_src.find("Speed (ESTIMATED polar)") >= 0
+	# PICO-42 moved the speed wording into the table (ui_strings.gd), main.gd uses it.
+	var ui_src := FileAccess.get_file_as_string("res://scripts/ui_strings.gd")
+	var good := ui_src.find("Vitesse (polaire ESTIMÉE)") >= 0
+	good = good and ui_src.find("Speed (ESTIMATED polar)") >= 0
+	good = good and main_src.find("HudPanel.strip") >= 0
 	good = good and main_src.find("hud_motion_line") >= 0
 	good = good and en == "Heel (ESTIMATED) n/a°  ·  Leeway (ESTIMATED) n/a°"
 	good = good and fr == "Gîte (ESTIMÉE) n/a°  ·  Dérive (ESTIMÉE) n/a°"
@@ -1693,4 +1698,182 @@ func _pico25_sail_wake() -> bool:
 	print("rigging lines ", "OK" if rig_ok else "FAIL")
 	ok = ok and rig_ok
 	boat.queue_free()
+	return ok
+
+## PICO-42: EN/FR table, locale default, always-visible strip, Credits panel, date-list footer, sun n/a.
+func _pico42_hud_credits() -> bool:
+	var ok := true
+	# 1. Every table key has a non-empty EN and FR string.
+	var holes := 0
+	for k in UiStrings.TABLE:
+		for l in ["en", "fr"]:
+			if UiStrings.s(str(k), l).strip_edges() == "":
+				holes += 1
+				print("FAIL ui string empty ", k, " ", l)
+	var table_ok := holes == 0 and UiStrings.TABLE.size() >= 15
+	table_ok = table_ok and UiStrings.s("no_data", "en") == SailDatePicker.NO_DATA_EN and UiStrings.s("no_data", "fr") == SailDatePicker.NO_DATA_FR
+	table_ok = table_ok and UiStrings.s("stale", "en") == SailDatePicker.STALE_EN and UiStrings.s("stale", "fr") == SailDatePicker.STALE_FR
+	table_ok = table_ok and UiStrings.sky_credit("en") == SkySun.CREDIT_EN and UiStrings.sky_credit("fr") == SkySun.CREDIT_FR
+	table_ok = table_ok and UiStrings.s("hud_speed", "fr").contains("polaire ESTIMÉE") and UiStrings.s("hud_speed", "en").contains("ESTIMATED polar")
+	print("pico42 ui table ", UiStrings.TABLE.size(), " keys, EN and FR non-empty ", "OK" if table_ok else "FAIL")
+	ok = ok and table_ok
+	# 2. Locale default (pure function).
+	var loc_ok := true
+	for l in ["fr", "fr_CA", "fr_FR", "FR-be"]:
+		loc_ok = loc_ok and UiStrings.lang_for_locale(l) == "fr"
+	for l in ["en", "en_US", "de_DE", "es", ""]:
+		loc_ok = loc_ok and UiStrings.lang_for_locale(l) == "en"
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	loc_ok = loc_ok and main_src.contains("UiStrings.lang_for_locale(OS.get_locale())")
+	print("pico42 locale fr -> ", UiStrings.lang_for_locale("fr"), " fr_CA -> ", UiStrings.lang_for_locale("fr_CA"), " en -> ", UiStrings.lang_for_locale("en"), " ", "OK" if loc_ok else "FAIL")
+	ok = ok and loc_ok
+	# 3. Strip: mode, source, date, wind, wave, speed, in both languages.
+	var full := {
+		"mode_label": "Mode label test", "date": "2026-12-10", "sim_s": 3720.0,
+		"tws": 12.3, "gust": 15.4, "wdir": 270.0, "hs": 1.2, "wvper": 6.0, "wvdir": 250.0,
+		"speed_kn": 7.5, "progress_nm": 4.0, "leg_nm": 60.0, "sun_na": false,
+		"extra": PackedStringArray(),
+	}
+	var strip_ok := true
+	for l in ["en", "fr"]:
+		var st: Dictionary = HudPanel.strip(l, full)
+		var text := str(st["full"])
+		var has_mode := text.contains("Mode label test")
+		var has_source := text.contains("Open-Meteo.com (CC BY 4.0)") and text.contains("NOAA GFS")
+		var has_date := text.contains("2026-12-10")
+		var has_wind := text.contains("12.3") and text.contains("15.4") and text.contains("270")
+		var has_wave := text.contains(SeaState.hud_line(l, 1.2, 6.0, 250.0))
+		var has_speed := text.contains("7.5") and text.contains("4.0 / 60 nm") or text.contains("7.5 kn")
+		var line_ok := has_mode and has_source and has_date and has_wind and has_wave and has_speed
+		print("pico42 strip ", l, " mode ", has_mode, " source ", has_source, " date ", has_date, " wind ", has_wind, " wave ", has_wave, " speed ", has_speed, " ", "OK" if line_ok else "FAIL")
+		strip_ok = strip_ok and line_ok
+		strip_ok = strip_ok and not text.contains("Sun: n/a") and not text.contains("Soleil : n/a")
+	ok = ok and strip_ok
+	var blank := {"mode_label": "", "date": "", "sim_s": 0.0, "tws": NAN, "gust": NAN, "wdir": NAN, "hs": NAN, "wvper": NAN, "wvdir": NAN, "speed_kn": NAN, "progress_nm": 0.0, "leg_nm": 60.0, "sun_na": false, "extra": PackedStringArray()}
+	var na_ok := true
+	for l in ["en", "fr"]:
+		var nb := HudPanel.strip(l, blank)
+		var nt := str(nb["full"])
+		var wind_na := nt.contains("n/a kn (") if l == "en" else nt.contains("n/a kn (")
+		var wind_line := (UiStrings.s("hud_wind", l) % ["n/a", "n/a", "n/a"])
+		var speed_line := (UiStrings.s("hud_speed", l) % ["n/a", "0.0", "60"])
+		var one := str(nb["mode"]) == "n/a" and nt.contains(wind_line) and nt.contains(speed_line) and nt.contains(SeaState.hud_line(l, NAN, NAN, NAN)) and nt.contains(": n/a") and wind_na
+		print("pico42 missing values ", l, " mode ", nb["mode"], " wind ", wind_line, " | ", speed_line, " ", "OK" if one else "FAIL")
+		na_ok = na_ok and one
+	ok = ok and na_ok
+	# 4. Credits: three data credits, sky, assets and engine, in both languages.
+	var cred_ok := true
+	for l in ["en", "fr"]:
+		var ct := HudPanel.credits_text(l, false)
+		var a := ct.contains("Open-Meteo") and ct.contains("CC BY 4.0")
+		var b := ct.contains("Copernicus Climate Change Service (C3S)") and ct.contains("10.24381/cds.adbb2d47") and ct.contains("ERA5")
+		var c := ct.contains("NOAA GFS —") and (ct.contains("no endorsement by NOAA implied") if l == "en" else ct.replace("\n", " ").contains("aucune approbation de la NOAA"))
+		var d := ct.contains(UiStrings.sky_credit(l))
+		var e := ct.contains("ASSETS.md") and ct.contains("Godot Engine") and ct.contains("MIT")
+		var one := a and b and c and d and e
+		print("pico42 credits ", l, " open-meteo ", a, " era5 ", b, " noaa ", c, " sky ", d, " assets+engine ", e, " ", "OK" if one else "FAIL")
+		cred_ok = cred_ok and one
+	ok = ok and cred_ok
+	# 5. Date-list footer names the slash; comma and Enter stay.
+	var picker := SailDatePicker.new()
+	picker.build()
+	var foot_en := picker.list_text("en", -1, 0, "2026-12-09").split("\n")[-1]
+	var foot_fr := picker.list_text("fr", -1, 0, "2026-12-09").split("\n")[-1]
+	var foot_ok := foot_en == "[,] list  ·  . next  ·  / previous  ·  Enter choose" and foot_fr == "[,] liste  ·  . suivant  ·  / précédent  ·  Entrée choisir"
+	foot_ok = foot_ok and foot_en.contains("/") and foot_fr.contains("/") and not foot_en.contains("\n")
+	print("pico42 footer EN: ", foot_en, " | FR: ", foot_fr, " ", "OK" if foot_ok else "FAIL")
+	ok = ok and foot_ok
+	# 6. Sun n/a: default light shows it, a usable sample does not.
+	var sun := SkySun.new()
+	sun.set_sample(NAN, NAN, NAN, false)
+	var sun_default_na := sun.is_na
+	sun.set_sample(1781100000.0, 46.1541, -1.167, true)
+	var sun_usable := not sun.is_na
+	var sun_ok := sun_default_na and sun_usable
+	for l in ["en", "fr"]:
+		var word := "Sun: n/a" if l == "en" else "Soleil : n/a"
+		var with_na := str(HudPanel.strip(l, {"sun_na": true})["body"]).contains(word) and HudPanel.credits_text(l, true).contains(word)
+		var without := not str(HudPanel.strip(l, {"sun_na": false})["body"]).contains(word) and not HudPanel.credits_text(l, false).contains(word)
+		sun_ok = sun_ok and with_na and without
+	sun.free()
+	print("pico42 sun default n/a ", sun_default_na, " usable sample n/a ", not sun_usable, " ", "OK" if sun_ok else "FAIL")
+	ok = ok and sun_ok
+	# 7. Credits panel: world-locked on the boat, 1 interaction opens, 1 closes. K is not in the InputMap.
+	var boat := Node3D.new()
+	root.add_child(boat)
+	var cam := Camera3D.new()
+	cam.position = Vector3(0.0, 1.6, 0.0)
+	boat.add_child(cam)
+	var panel := HudPanel.new()
+	panel.attach(boat, cam)
+	var closed_ok := not panel.is_open and not panel.root.visible and panel.root.get_parent() == boat
+	panel.toggle()
+	var opened_ok := panel.is_open and panel.root.visible and absf(panel.root.position.z + HudPanel.PANEL_DISTANCE_M) < 0.001 and absf(panel.root.position.y - 1.6) < 0.001
+	panel.set_text(HudPanel.credits_text("en", true))
+	panel.toggle()
+	var shut_ok := not panel.is_open and not panel.root.visible
+	var key_free := true
+	for act in InputMap.get_actions():
+		for ev in InputMap.action_get_events(act):
+			if ev is InputEventKey:
+				var kev := ev as InputEventKey
+				if kev.keycode == KEY_K or kev.physical_keycode == KEY_K:
+					key_free = false
+	var wired := main_src.contains("KEY_K: _toggle_credits()") and main_src.contains("\"menu_button\"")
+	var panel_ok := closed_ok and opened_ok and shut_ok and key_free and wired
+	print("pico42 credits panel closed ", closed_ok, " opened ", opened_ok, " closed again ", shut_ok, " K free in InputMap ", key_free, " wired ", wired, " (1 interaction) ", "OK" if panel_ok else "FAIL")
+	ok = ok and panel_ok
+	boat.free()
+	return ok
+
+
+## PICO-42 legibility: every HUD / banner / secondary / Credits Label3D must be
+## large enough for a >= 4.3 % cap height on a 1920x1080 capture.
+##
+## Derivation (docs/CONTROLS.md, PICO-42), calibrated on the captures:
+##   cap height (screen px) = K * font_size * pixel_size / distance_m
+##   K is fixed by one measurement: the strip at font_size 84, pixel_size 0.0016,
+##   1.5 m in front of the camera had a capital-letter height of 45 px, so
+##   K = 45 * 1.5 / (84 * 0.0016) = 502.
+##   4.3 % of 1080 = 46.44 px, so the threshold on
+##   font_size * pixel_size / distance_m is 46.44 / 502 = 0.0925 m.
+##   Check on the new sizes: 88 * 0.0016 / 1.5 m -> 47.1 px predicted, 47-48 px
+##   measured; banner 80 * 0.0018 / 1.5 m -> 48.2 px predicted, 47-49 px measured.
+const PICO42_CAP_K := 502.0
+const PICO42_MIN_CAP_PX := 46.44
+
+func _pico42_predicted_cap_px(font_size: int, pixel_size: float, distance_m: float) -> float:
+	return PICO42_CAP_K * float(font_size) * pixel_size / distance_m
+
+func _pico42_legibility() -> bool:
+	var ok := true
+	var packed: PackedScene = load("res://scenes/main.tscn")
+	var m: Node = packed.instantiate()
+	root.add_child(m)
+	var labels := {
+		"strip (hud)": m.get("hud") as Label3D,
+		"mode banner": m.get("banner") as Label3D,
+	}
+	var panel: RefCounted = m.get("hud_panel")
+	labels["secondary block (aux)"] = panel.get("aux") as Label3D
+	labels["credits panel"] = panel.get("label") as Label3D
+	for name in labels:
+		var l: Label3D = labels[name]
+		if l == null:
+			print("FAIL pico42 legibility missing label ", name)
+			ok = false
+			continue
+		var d := absf(l.position.z)
+		if name == "credits panel":
+			d = HudPanel.PANEL_DISTANCE_M
+		var cap := _pico42_predicted_cap_px(l.font_size, l.pixel_size, d)
+		var good := cap >= PICO42_MIN_CAP_PX and d > 0.5
+		print("pico42 legibility ", name, " font_size ", l.font_size, " pixel_size ", l.pixel_size, " distance ", d, " m -> predicted cap ", "%.1f" % cap, " px = ", "%.2f" % (cap / 10.8), " % (min ", PICO42_MIN_CAP_PX, " px) ", "OK" if good else "FAIL")
+		ok = ok and good
+	# The banner wraps a long mode label instead of running off the view.
+	var banner: Label3D = labels["mode banner"]
+	var wrap_ok := banner != null and banner.autowrap_mode != TextServer.AUTOWRAP_OFF and banner.width > 0.0 and banner.width <= 2270.0
+	print("pico42 banner wraps long mode labels (width ", banner.width if banner != null else -1.0, " font px) ", "OK" if wrap_ok else "FAIL")
+	ok = ok and wrap_ok
+	m.queue_free()
 	return ok

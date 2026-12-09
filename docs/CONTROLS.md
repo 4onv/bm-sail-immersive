@@ -30,7 +30,7 @@ Keys are bound by `physical_keycode`, which is a key position. The positions are
 
 On the PICO 4 controller profile (`/interaction_profiles/bytedance/pico4_controller`) the default action map binds `primary` to `input/thumbstick`, `primary_click` to `input/thumbstick/click` and `trigger` to `input/trigger/value`. These component paths are listed for `pico4_controller` in the Khronos `XR_BD_controller_interaction` source. The grip (`grip_click`) still switches the language, and A/X and B/Y still change the date. The squeeze is not used for the sheet, because it already switches the language.
 
-Other keys (unchanged except the date): B / N previous / next baked date (were ← / →, now the helm), L FR/EN, Space pause, `[` / `]` voyage time scale, Shift+F3 performance overlay (debug builds).
+Other keys (unchanged except the date): B / N previous / next baked date (were ← / →, now the helm), L FR/EN, K Credits panel (PICO-42), Space pause, `[` / `]` voyage time scale, Shift+F3 performance overlay (debug builds).
 
 **Hand tracking and eye input are not supported in v1.** The `godot_openxr_vendors` manual documents hand tracking only for Meta and eye tracking only for Android XR. It has no PICO hand or eye input page. `xr/openxr/extensions/hand_tracking` and `eye_gaze_interaction` stay `false`, and no manifest or permission flag is changed (office hour 9 Dec).
 
@@ -80,3 +80,43 @@ Desktop list, keys that are not helm or sheet keys: comma (`,`) shows or hides t
 
 XR: A/X and B/Y still step through the baked dates. No hand-tracking or eye-gaze pointer is added.
 
+
+## PICO-42 HUD, language and Credits panel
+
+Code: `godot/scripts/ui_strings.gd` (`UiStrings`, the EN/FR table and the locale rule) and `godot/scripts/hud_panel.gd` (`HudPanel`, the strip text and the Credits panel). Wiring is in `godot/scripts/main.gd`. The InputMap in `godot/project.godot` and the OpenXR action map are unchanged.
+
+**Language at start.** `UiStrings.lang_for_locale(OS.get_locale())`: a locale that starts with `fr` (`fr`, `fr_CA`, `fr_FR`, case-insensitive) starts in French. Anything else, including an empty locale, starts in English. L on the keyboard and the grip (`grip_click`) still toggle FR/EN.
+
+**Credits control (1 interaction to open, 1 to close).**
+
+| Device | Control | Label shown (EN / FR) |
+|---|---|---|
+| Keyboard | K, handled in `main.gd` `_unhandled_input` (no InputMap action; K is not bound to anything else) | `[K] close` / `[K] fermer`, and `K credits` / `K crédits` in the key hint |
+| XR controller | left hand `menu_button` (existing OpenXR action), toggles on release | same labels |
+
+The left menu button already takes part in the debug performance overlay chord (menu + select, `perf_probe.gd`). If `select_button` is pressed while the menu button is held, the release does not toggle Credits. How the PICO 4 system treats this button is [EMU] and was not tried on a device.
+
+**Credits panel.** A world-locked panel on the boat node: it opens 1.6 m in front of the head along the boat's forward axis, stays there and turns with the boat. It lists only wording already in the repo: Open-Meteo, CC BY 4.0; Copernicus Climate Change Service (C3S) ERA5 as in `docs/DATA_SOURCES.md` (doi:10.24381/cds.adbb2d47); NOAA GFS — no endorsement by NOAA implied; the sky credit from `SkySun.CREDIT_EN` / `CREDIT_FR`; the home-made assets (`ASSETS.md`); the engine licence (Godot Engine and godot_openxr_vendors, MIT, `THIRD_PARTY_LICENSES`). It adds `Sun: n/a` / `Soleil : n/a` when the default light is in use.
+
+**Always-visible strip.** The mode label (banner), then the date of the conditions, wind, sea, estimated-polar speed and the source line. `Sun: n/a` / `Soleil : n/a` is added only when `SkySun.is_na` is true (no baked time or position, so the default light is used; no sun position is invented). A missing value prints `n/a`. The smaller lines above the banner keep the heel and leeway (ESTIMATED / ESTIMÉE), the helm and sheet state and the key hints.
+
+**Date list footer.** `[,] list  ·  . next  ·  / previous  ·  Enter choose` / `[,] liste  ·  . suivant  ·  / précédent  ·  Entrée choisir`. The keys did not change.
+
+**Legibility (headless desktop capture, not the headset view).** `docs/screenshots/pico-42-hud-en.png`, `pico-42-hud-fr.png`, `pico-42-credits-en.png` and `pico-42-credits-fr.png` are 1920×1080 captures of the real `main.tscn` (Godot 4.7.2, `gl_compatibility`, xvfb, the desktop camera with its default 75° vertical field of view).
+
+Cap height is the height in pixels of a capital letter (baseline to top of the capital), measured on the bright pixels of each text line. After the Testeur FAIL (secondary lines 2.8–3.3 %), the secondary block uses the same size as the strip:
+
+| Block | Label3D size | Measured cap height | Share of 1080 |
+|---|---|---|---|
+| Secondary block: heel/leeway (ESTIMATED), helm/sheet, two key-hint lines incl. `K credits` / `K crédits` | font 88, pixel 0.0016, 1.5 m | 47–48 px | 4.4 % |
+| Mode banner | font 80, pixel 0.0018, 1.5 m | 47–49 px | 4.4–4.5 % |
+| Strip: departure, wind, sea, speed, source | font 88, pixel 0.0016, 1.5 m | 47–49 px | 4.4–4.5 % |
+| Credits panel | font 88, pixel 0.0016, 1.5 m | 47–49 px | 4.4–4.5 % |
+
+The pre-existing boat nameplate on the instrument panel (`boat_mesh.gd`, two lines at the bottom) is about 23 px (2.1 %) and was not changed.
+
+Layout: the secondary block, the banner and the strip are stacked from the top of the view (`HudPanel.layout`), each block's height taken from its Label3D, so a banner that wraps to two lines (long mode labels: reanalysis, climatology) or an extra `Sun: n/a` line pushes the blocks below it down instead of overlapping them. The banner wraps (`BANNER_WRAP_PX`) instead of running off both sides of the view.
+
+Credits panel placement: it is put at the eye position with the camera's orientation, 1.5 m ahead along the camera's forward axis, and stays attached to the boat (world-locked). While it is open the HUD labels behind it (strip, banner, secondary block) are hidden. In French the NOAA credit has a manual line break before the second `NOAA`, so the second line starts with a capital.
+
+Derivation of the self-test threshold: cap height (screen px) = K × font_size × pixel_size / distance_m, with K = 502 fixed by the earlier measurement (strip font 84, pixel 0.0016, 1.5 m → 45 px: K = 45 × 1.5 / (84 × 0.0016)). 4.3 % of 1080 = 46.44 px, so font_size × pixel_size / distance_m must be at least 0.0925 m. The self-test `_pico42_legibility` checks the strip, the banner, the secondary block and the Credits panel. The headset view stays [EMU].

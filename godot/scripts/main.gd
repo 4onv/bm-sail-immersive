@@ -25,7 +25,7 @@ var xr_hands := {}
 var leg: Dictionary = {}
 var files: Array[String] = []
 var file_idx := 0
-var lang := "fr"
+var lang := UiStrings.lang_for_locale(OS.get_locale())   # PICO-42: fr* locale -> fr, else en
 var paused := false
 var time_scale := 120.0     # 1 s of scene = 2 min of voyage
 var sim_s := 0.0            # scene seconds since departure (scaled -> voyage seconds)
@@ -41,6 +41,9 @@ var xr_origin: XROrigin3D
 var hud: Label3D
 var banner: Label3D
 var date_list: Label3D
+var hud_panel := HudPanel.new()   # PICO-42 Credits panel (K, or left menu button)
+var _credits_shown := ""
+var _menu_chord := false
 var date_list_open := false
 var date_highlight := 0
 var selected_date := ""
@@ -115,21 +118,28 @@ func _build_world() -> void:
 	# Big pixel_size and an outline so it stays legible on a 1080p screen capture.
 	hud = Label3D.new()
 	hud.position = Vector3(0, -0.32, -1.5)
-	hud.pixel_size = 0.0016
-	hud.font_size = 56
-	hud.outline_size = 14
+	hud.pixel_size = HudPanel.STRIP_PIXEL_SIZE
+	hud.font_size = HudPanel.STRIP_FONT_SIZE   # PICO-42: >= 4.3 % cap height at 1080p (see docs/CONTROLS.md)
+	hud.line_spacing = HudPanel.LINE_SPACING_PX
+	hud.outline_size = 16
 	hud.modulate = Color(1, 1, 1)
 	hud.no_depth_test = true
 	hud.render_priority = 10
 	cam.add_child(hud)
 	banner = Label3D.new()
 	banner.position = Vector3(0, 0.42, -1.5)
-	banner.pixel_size = 0.0018
-	banner.font_size = 60
-	banner.outline_size = 16
+	banner.pixel_size = HudPanel.BANNER_PIXEL_SIZE
+	banner.font_size = HudPanel.BANNER_FONT_SIZE
+	banner.outline_size = 18
+	# PICO-42: a long mode label (reanalysis, climatology) wraps to a second line
+	# instead of running off both sides of the view. Size unchanged.
+	banner.width = HudPanel.BANNER_WRAP_PX
+	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.no_depth_test = true
 	banner.render_priority = 10
 	cam.add_child(banner)
+	hud_panel.attach(boat, cam)
 
 func _try_start_xr() -> void:
 	# Session lifecycle is xr_boot.gd, a child of this scene (not an autoload).
@@ -143,6 +153,7 @@ func _try_start_xr() -> void:
 		var c := XRController3D.new()
 		c.tracker = hand
 		c.button_pressed.connect(_on_xr_button.bind(hand))
+		c.button_released.connect(_on_xr_button_released.bind(hand))
 		xr_origin.add_child(c)
 		xr_hands[hand] = c
 	var probe := preload("res://scripts/perf_probe.gd").new()
@@ -154,11 +165,22 @@ func _on_xr_button(name: String, hand: String) -> void:
 		"ax_button": _load_index(file_idx + 1)
 		"by_button": _load_index(file_idx - 1)
 		"grip_click": _toggle_lang()
+		"menu_button":
+			# PICO-42: left menu button toggles Credits on release, unless the
+			# select button was pressed meanwhile (menu+select is the debug perf overlay).
+			if hand == "left_hand":
+				_menu_chord = false
+		"select_button":
+			_menu_chord = true
 		"primary_click":
 			if hand == "right_hand":
 				helm.centre()
 			else:
 				helm.toggle_autopilot()
+
+func _on_xr_button_released(name: String, hand: String) -> void:
+	if name == "menu_button" and hand == "left_hand" and not _menu_chord:
+		_toggle_credits()
 
 ## XR thumbstick X (either hand, the stronger one) and triggers
 ## (right = sheet in, left = sheet out). Names from openxr_action_map.tres.
@@ -277,6 +299,10 @@ func _toggle_lang() -> void:
 	lang = "en" if lang == "fr" else "fr"
 	_refresh_date_list()
 
+func _toggle_credits() -> void:
+	hud_panel.toggle()
+	_credits_shown = ""
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev.is_action_pressed("helm_centre"):
 		helm.centre()
@@ -289,6 +315,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_N: _load_index(file_idx + 1)
 			KEY_B: _load_index(file_idx - 1)
 			KEY_L: _toggle_lang()
+			KEY_K: _toggle_credits()
 			KEY_SPACE: paused = not paused
 			KEY_BRACKETRIGHT: time_scale = minf(time_scale * 2.0, 3600.0)
 			KEY_BRACKETLEFT: time_scale = maxf(time_scale * 0.5, 1.0)
@@ -417,22 +444,34 @@ func _push_sun() -> void:
 
 
 func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, wvper: float, twa: float) -> void:
-	var fr := lang == "fr"
-	var t := shown_label_fr if fr else shown_label_en
+	var t := shown_label_fr if lang == "fr" else shown_label_en
 	if t == "":
 		t = store.label(lang)
-	banner.text = t
-	banner.modulate = BANNER_CLIMO_COLOR if (not no_data and store.mode() == "climatology") else Color(0.7, 1.0, 0.8)
-	var lines: PackedStringArray = []
 	var dep_shown := selected_date if selected_date != "" else store.departure_date()
-	if no_data and dep_shown == "":
-		dep_shown = "n/a"
-	lines.append(("Départ : %s  ·  t+%02d h %02d" if fr else "Departure: %s  ·  t+%02d h %02d") % [dep_shown, int(sim_s / 3600.0), int(fmod(sim_s, 3600.0) / 60.0)])
-	lines.append(("Vent %s kn (rafales %s) de %s°" if fr else "Wind %s kn (gusts %s) from %s°") % [_fmt(tws), _fmt(gust), _fmt(wdir, 0)])
-	lines.append(SeaState.hud_line(lang, hs, wvper, wvdir))
-	lines.append(("Vitesse (polaire ESTIMÉE) %s kn  ·  %.1f / %.0f nm" if fr else "Speed (ESTIMATED polar) %s kn  ·  %.1f / %.0f nm") % [_fmt(_boat_speed_kn), progress_nm, float(leg["length_nm"])])
-	lines.append(BoatPhysics.hud_motion_line(lang, _heel_deg, _leeway_deg))
-	lines.append(helm.helm_line(lang) + "  ·  " + HelmInput.trim_line(lang, helm.trim_state(_trim_target)))
-	lines.append("Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS")
-	lines.append("[A/D barre · W/S écoute · C centre · P pilote · B/N date · , liste · L FR/EN]" if fr else "[A/D helm · W/S sheet · C centre · P autopilot · B/N date · , list · L FR/EN]")
-	hud.text = "\n".join(lines)
+	var extra: PackedStringArray = []
+	extra.append(BoatPhysics.hud_motion_line(lang, _heel_deg, _leeway_deg))
+	extra.append(helm.helm_line(lang) + "  ·  " + HelmInput.trim_line(lang, helm.trim_state(_trim_target)))
+	var sun_na := sky_sun != null and sky_sun.is_na
+	var shown := HudPanel.strip(lang, {
+		"mode_label": t, "date": dep_shown, "sim_s": sim_s,
+		"tws": tws, "gust": gust, "wdir": wdir, "hs": hs, "wvper": wvper, "wvdir": wvdir,
+		"speed_kn": _boat_speed_kn, "progress_nm": progress_nm, "leg_nm": float(leg["length_nm"]),
+		"sun_na": sun_na, "extra": extra,
+	})
+	banner.text = str(shown["mode"])
+	banner.modulate = BANNER_CLIMO_COLOR if (not no_data and store.mode() == "climatology") else Color(0.7, 1.0, 0.8)
+	hud.text = str(shown["body"])
+	hud_panel.set_aux(str(shown["aux"]))
+	hud_panel.layout(banner, hud)
+	# PICO-42: while the Credits panel is open the HUD labels behind it are hidden,
+	# so no strip or secondary line shows around the panel.
+	var hud_on := not hud_panel.is_open
+	hud.visible = hud_on
+	banner.visible = hud_on
+	hud_panel.aux.visible = hud_on
+	if hud_panel.is_open:
+		var ct := HudPanel.credits_text(lang, sun_na)
+		if ct != _credits_shown:
+			_credits_shown = ct
+			hud_panel.set_text(ct)
+		hud_panel.fit()
