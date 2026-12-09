@@ -34,6 +34,7 @@ var scene_t := 0.0
 
 var boat: Boat
 var ocean: OceanSurface
+var sail_wake: RefCounted
 var cam: Camera3D
 var sky_sun: SkySun
 var xr_origin: XROrigin3D
@@ -83,6 +84,8 @@ func _build_world() -> void:
 	# Ocean mesh, LOD and shader: OceanSurface (PICO-23). Visual only.
 	ocean = OceanSurface.new()
 	add_child(ocean)
+	sail_wake = preload("res://scripts/sail_wake.gd").new()
+	sail_wake.attach(boat)
 
 	# PICO-31: baked-date list, world-locked on the boat (not on the camera).
 	date_list = Label3D.new()
@@ -317,6 +320,8 @@ func _process(dt: float) -> void:
 	scene_t += dt
 	if no_data or store.data.is_empty():
 		_push_sun()
+		if sail_wake != null:
+			sail_wake.apply(NAN, true, NAN, {"absent": true}, NAN)
 		_update_hud(NAN, NAN, NAN, NAN, NAN, NAN, NAN)
 		return
 	var hour := sim_s / 3600.0
@@ -395,6 +400,9 @@ func _process(dt: float) -> void:
 	# Uniforms stay finite inside OceanSurface.uniforms_for. Visual only.
 	ocean.follow(boat.position)
 	ocean.apply_sea(sea, scene_t)
+	if sail_wake != null:
+		var boom_now := helm.boom_deg(_trim_target) if is_finite(twa) else NAN
+		sail_wake.apply(boom_now, twa < 0.0, _boat_speed_kn, sea, _heel_deg)
 
 	_fill_audio(tws)
 	_update_hud(tws, wdir, gust, hs, wvdir, wvper, twa)
