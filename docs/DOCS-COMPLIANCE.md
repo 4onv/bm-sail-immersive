@@ -260,3 +260,9 @@ Pages opened for the PICO-41 helm and sheet controls (`godot/scripts/helm_input.
 |---|---|---|
 | https://docs.godotengine.org/en/4.7/tutorials/shaders/shader_reference/spatial_shader.html | 2026-12-08 | `CAMERA_POSITION_WORLD` is available in the vertex function and is the midpoint of the two eyes in stereo, so the distance fade of the short waves is the same in both eyes. |
 | https://docs.godotengine.org/en/stable/classes/class_arraymesh.html | 2026-12-08 | Godot uses clockwise winding for front faces; `OceanSurface.build_mesh` writes its triangles clockwise seen from above, like `PlaneMesh`. Checked in the 4.7.2-stable `doc/classes/ArrayMesh.xml`. |
+
+## PICO-54 reads (2026-12-09)
+
+| URL | Date read | What we applied |
+|---|---|---|
+| https://pico-space-program.devpost.com/rules | 2026-12-09 | Official Rules §4 ("How To Enter"), paragraph "AI-assisted development workflows": "If AI tools were used, the text description must list the AI tools and models used, and Sponsor may request prompt logs or chat history as evidence." Cited in the "Prompt logs" section of `docs/AI-USAGE.md`. |

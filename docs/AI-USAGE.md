@@ -4,9 +4,16 @@ Log for the Agentic Workflow category. The Official Rules require the submission
 
 ## Tools and models
 
-- Grok Bot loop bots.
-- Cursor Cloud agents on model grok-4.7.
+- Grok Bot loop bots (PRs #1 and #19 to #24 record "Grok Bot executor run" or "Grok Bot (PICO-Developpeur) on the box").
+- Cursor Grok Build cloud agents (PRs #5 to #18), also recorded as "Cursor Cloud agent" in PRs #2 to #4.
+- Model: grok-4.7, as stated in the PR descriptions of the Cursor agents and of the Grok Bot box work. PR #1 states no model.
 - No Composer.
+
+**How.** The loop has six roles: Planner, Developer, Tester, Reviewer, Clerk, and Coordinator (who merges). The Planner writes one brief per task in the loop folder. One task is one pull request into `main`. The Tester and the Reviewer check the pull request, and the Coordinator merges it only after those checks and green CI. Humans hold the gates: Clément approves tags, releases, the Devpost submission and public posts.
+
+## Prompt logs
+
+The team keeps the task briefs, the agent transcripts and the prompts. They can be provided to the organisers on request. Official Rules §4 ("How To Enter", paragraph "AI-assisted development workflows"), https://pico-space-program.devpost.com/rules, read 2026-12-09: "If AI tools were used, the text description must list the AI tools and models used, and Sponsor may request prompt logs or chat history as evidence."
 
 ## Loop roles
 
@@ -29,7 +36,7 @@ Humans hold the gates. Clément approves tags, releases, the Devpost submission 
 | 2026-12-07 | PICO-05 | Cursor Grok Build cloud agent, model grok-4.7 | Missing swell no longer becomes 7 s or 270°: `SeaState.resolve` keeps the sea flat when height, period, or direction is missing, the HUD shows an EN/FR absent label when height is known but period or direction is not, plus the headless cases and the literal guard. |
 | 2026-12-07 | PICO-03 | Cursor Grok Build cloud agent, model grok-4.7 | Android PICO debug export: vendored slice of `godot_openxr_vendors` 5.2.0-stable, `godot/export_presets.cfg` preset `Android PICO (debug)`, `android-debug-apk` job in `spike-ci`, licence rows, and the debug-APK subsection of `README.md`. |
 | 2026-12-07 | PICO-06 | Cursor Grok Build cloud agent, model grok-4.7 | Non-positive, NaN, and non-finite wave periods count as missing in `SeaState.resolve` (flat sea, same EN/FR absent label). A finite period is not replaced by another number; 0.5 s passes through. Negative and non-finite heights are flat and absent. Finite directions wrap to [0, 360). `main.gd` guards the only data-derived divisor (`TAU * scene_t / per`). |
-| 2026-12-07 | PICO-32 | Cursor Grok Build cloud agent, model grok-4.7 | `docs/DATA-LEGAL.md`: terms for the sources already in the baked files, Open-Meteo question tracker (PENDING, Answer `n/a`), and the fallback if that answer is negative or still absent on 15 Jan 2027. Provider pages read the same day are appended to `docs/DOCS-COMPLIANCE.md`. No code, data, CI, or `docs/PLAN.md` change. No new Open-Meteo download. |
+| 2026-12-07 | PICO-32 | Cursor Grok Build cloud agent, model grok-4.7 | `docs/DATA-LEGAL.md`: terms for the sources already in the baked files, Open-Meteo question tracker (PENDING, Answer `n/a`), and the fallback if that answer is negative or still absent when the release candidate is prepared. Provider pages read the same day are appended to `docs/DOCS-COMPLIANCE.md`. No code, data, CI, or `docs/PLAN.md` change. No new Open-Meteo download. |
 | 2026-12-07 | PICO-10 | Cursor Grok Build cloud agent, model grok-4.7 | OpenXR boot in `godot/scripts/xr_boot.gd` (child of the main scene): Godot 4.7 session signals, seated Local reference space at the existing helm origin (1.25 m design value), highest refresh rate at or under 90 Hz, headless `bmsail-xr: fallback desktop`, and the README retention note (7 days). |
 | 2026-12-07 | PICO-07 | Cursor Grok Build cloud agent, model grok-4.7 | Third-party notice for the debug APK: AndroidX, Kotlin stdlib, kotlinx-coroutines, NDK libc++, the Khronos OpenXR loader, `godot_openxr_vendors` 5.2.0-stable, and the Godot 4.7.2 components whose paths are inside `libgodot_android.so`. `tools/licence_guard.py --apk`, `tools/build_licence_notice.py`, and `godot/data/LICENSES.txt`. Versions that the APK does not store stay `n/a`. |
 | 2026-12-07 | PICO-20 | Cursor Grok Build cloud agent, model grok-4.7 | Grey-box cockpit scene (`godot/scenes/cockpit.tscn`, `godot/scripts/cockpit_layout.gd`): named anchors from `boat_spec.gd`, estimate constants kept separate from the published LOA, beam, and draft, seated origin left at the PICO-10 design position, standing origin behind a constant and `BMSAIL_STANDING_ORIGIN`, and headless checks for load time, anchors, the 2% box, and the sail target in the desktop frustum. `docs/COCKPIT-LAYOUT.md`. |
@@ -46,3 +53,5 @@ Humans hold the gates. Clément approves tags, releases, the Devpost submission 
 | 2026-12-09 | PICO-25 | Grok Bot (PICO-Developpeur) on the box, model grok-4.7 | Sail shape from the existing boom angle, bow wave and wake from the computed speed and the baked sea, home-made rigging lines in `godot/scripts/sail_wake.gd`. Wake off at 0 kn and when the sea is absent. No physics change. Headless self-tests. |
 | 2026-12-09 | PICO-42 | Grok Bot (PICO-Developpeur) on the box, model grok-4.7 | EN/FR string table (`godot/scripts/ui_strings.gd`), locale default, always-visible strip, world-locked Credits panel (`godot/scripts/hud_panel.gd`), date-list footer naming the slash, `Sun: n/a` on the default light, headless self-tests and 1080p captures. No new data, no new asset. |
 | 2026-12-09 | PICO-42 (retest fix) | Grok Bot (PICO-Developpeur) on the box, model grok-4.7 | After the Testeur FAIL on secondary-line legibility: secondary HUD block enlarged to the strip size (font 88), top-stacked layout of secondary block / banner / strip, banner wrapping for long mode labels, Credits panel aligned to the camera at 1.5 m with the HUD hidden while it is open, manual line break in the French NOAA credit, legibility self-test, recaptured screenshots. |
+| 2026-12-07 | PR #1 (no task id in the PR title) | Grok Bot executor run, model n/a | Docs-only: public summary of the loop task list (PICO-00..59), the verified submission deadline (1 Feb 2027 12:00 pm PT, Official Rules §1) and the merge/gating workflow in `docs/PLAN.md`. |
+| 2026-12-07 | PICO-00 (#4) | Cursor Cloud agent, model grok-4.7 | `spike-ci` cancels a superseded run on the same ref, caches the Godot 4.7.2 import, writes a per-check job summary and the run total wall time, and fails if a file under `assets/` or `godot/assets/` lacks an allowed licence row in `ASSETS.md` (`tools/licence_guard.py` and its unit test). |
