@@ -18,6 +18,16 @@ nearest grid cell (stored under `grid_cells`), not sea-state observations at the
 
 Known data quirk, kept as delivered: the GFS gust can be below the mean wind in some hours.
 
+## Waves (PICO-42b)
+
+The wave values come from the Open-Meteo Marine API, as listed in the table above: ERA5-Ocean (`era5_ocean`) for `reanalysis` and `climatology`, GFS-Wave (`ncep_gfswave025`) for `analysis`, and the best-match wave model for `forecast`. The four shipped files carry the same waves sentence in their `licence` (and `attribution`) field:
+
+> Waves: ERA5-Ocean (C3S), GFS-Wave (NOAA NCEP), MFWAM (Meteo-France, generated using E.U. Copernicus Marine Service Information).
+
+Files: `godot/data/weather-reanalysis-2026-07-14.json`, `godot/data/weather-analysis-2026-12-03.json`, `godot/data/weather-forecast-2026-12-10.json`, `godot/data/weather-climatology-2027-05-15.json`.
+
+The in-app Credits panel shows this sentence (`credits_waves` in `godot/scripts/ui_strings.gd`, placed after the ERA5 credit): unchanged in English, and in French with the label « Vagues : » followed by the same source names and the same Copernicus Marine phrase in English. The headless self-test `_pico42b_waves_credit` reads the `licence` field of the four files at test time and checks that the English Credits line equals it byte for byte.
+
 Route leg: first 60 nm of the NAVIGUIDE maritime route (`data/source-route-naviguide-81369d7.geojson`,
 copy of `naviguide-simulator/public/route.geojson`, MIT/Apache-2.0).
 

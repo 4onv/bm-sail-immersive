@@ -18,6 +18,7 @@ const BANNER_PIXEL_SIZE := 0.0018
 const STRIP_FONT_SIZE := 88
 const STRIP_PIXEL_SIZE := 0.0016
 const LINE_SPACING_PX := -22.0
+const CREDITS_LINE_SPACING_PX := -30.0   # PICO-42b: the added waves credit wraps to 3 lines; tighter spacing keeps the FR panel inside the view
 const GAP_M := 0.035
 const BANNER_WRAP_PX := 2150.0   # font px; about 1800 screen px at 1080p
 
@@ -104,7 +105,7 @@ func attach(boat: Node3D, cam: Camera3D) -> void:
 	label.pixel_size = PANEL_PIXEL_SIZE
 	label.font_size = PANEL_FONT_SIZE
 	label.outline_size = 10
-	label.line_spacing = LINE_SPACING_PX
+	label.line_spacing = CREDITS_LINE_SPACING_PX
 	label.width = PANEL_WIDTH_PX
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

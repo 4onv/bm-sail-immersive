@@ -42,6 +42,7 @@ func _finish() -> void:
 	_ok = _pico25_sail_wake() and _ok
 	_ok = _pico42_hud_credits() and _ok
 	_ok = _pico42_legibility() and _ok
+	_ok = _pico42b_waves_credit() and _ok
 	print("SELFTEST ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
 
@@ -1876,4 +1877,48 @@ func _pico42_legibility() -> bool:
 	print("pico42 banner wraps long mode labels (width ", banner.width if banner != null else -1.0, " font px) ", "OK" if wrap_ok else "FAIL")
 	ok = ok and wrap_ok
 	m.queue_free()
+	return ok
+
+
+## PICO-42b: the Credits panel lists the waves sources with the wording of the
+## shipped files. The EN line must be byte for byte the "Waves: ..." sentence in
+## the licence field of every godot/data/weather-*.json, read here at test time.
+func _pico42b_waves_credit() -> bool:
+	var ok := true
+	var en := UiStrings.s("credits_waves", "en")
+	var fr := UiStrings.s("credits_waves", "fr")
+	var files: PackedStringArray = []
+	var dir := DirAccess.open("res://data")
+	if dir != null:
+		for f in dir.get_files():
+			if f.begins_with("weather-") and f.ends_with(".json"):
+				files.append(f)
+	files.sort()
+	var files_ok := files.size() == 4
+	for f in files:
+		var doc := _read_json("res://data/" + f)
+		var lic := str(doc.get("licence", ""))
+		var start := lic.find("Waves: ")
+		var stop := lic.find(" GFS: NOAA NCEP.", start) if start >= 0 else -1
+		var sentence := lic.substr(start, stop - start) if (start >= 0 and stop > start) else ""
+		var same := sentence != "" and sentence == en
+		print("pico42b waves ", f, " licence has Waves sentence ", start >= 0, " equals credits_waves EN ", same, " ", "OK" if same else "FAIL")
+		files_ok = files_ok and same
+	print("pico42b waves files checked ", files.size(), " ", "OK" if files_ok else "FAIL")
+	ok = ok and files_ok
+	var ct_en := HudPanel.credits_text("en", false)
+	var ct_fr := HudPanel.credits_text("fr", false)
+	var en_in := ct_en.contains(en) and en.begins_with("Waves: ")
+	var fr_words := ct_fr.contains(fr) and fr.begins_with("Vagues : ") and fr.contains("MFWAM") and fr.contains("Copernicus Marine") and fr.contains("GFS-Wave")
+	var fr_same_tail := fr.substr("Vagues : ".length()) == en.substr("Waves: ".length())
+	var order := ct_en.find("doi:10.24381/cds.adbb2d47") < ct_en.find(en) and ct_en.find(en) < ct_en.find("NOAA GFS —")
+	var text_ok := en_in and fr_words and fr_same_tail and order
+	print("pico42b credits EN has sentence ", en_in, " FR has Vagues/MFWAM/Copernicus Marine/GFS-Wave ", fr_words, " FR tail = EN tail ", fr_same_tail, " order ERA5 < waves < NOAA ", order, " ", "OK" if text_ok else "FAIL")
+	ok = ok and text_ok
+	# FR strip source line: same text as EN (no space before the colon), every source name kept.
+	var src_ok := UiStrings.s("hud_source", "fr") == UiStrings.s("hud_source", "en")
+	for name in ["Open-Meteo.com (CC BY 4.0)", "ERA5/C3S", "NOAA GFS"]:
+		src_ok = src_ok and UiStrings.s("hud_source", "fr").contains(name)
+	print("pico42b FR source line equals EN source line ", src_ok, " ", "OK" if src_ok else "FAIL")
+	ok = ok and src_ok
 	return ok
