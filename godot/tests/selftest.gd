@@ -39,6 +39,7 @@ func _finish() -> void:
 	_ok = _sky_sun() and _ok
 	_ok = _ocean_surface() and _ok
 	_ok = _date_picker() and _ok
+	_ok = _pico25_sail_wake() and _ok
 	print("SELFTEST ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
 
@@ -1592,4 +1593,80 @@ func _textures_within(dir: DirAccess, prefix: String) -> bool:
 				ok = false
 		name = dir.get_next()
 	dir.list_dir_end()
+	return ok
+
+## PICO-25 sail camber, bow wave, wake and rigging.
+func _pico25_sail_wake() -> bool:
+	var ok := true
+	var boat := Boat.new()
+	root.add_child(boat)
+	var cockpit := load("res://scenes/cockpit.tscn").instantiate() as Node3D
+	cockpit.name = "Cockpit"
+	boat.add_child(cockpit)
+	var helper: RefCounted = preload("res://scripts/sail_wake.gd").new()
+	helper.attach(boat)
+	var sea_on := {"absent": false, "hs": 1.2}
+	var sea_off := {"absent": true, "hs": NAN}
+	helper.apply(8.0, true, 6.0, sea_on, 0.0)
+	var camber_in: float = helper.camber_m()
+	helper.apply(88.0, true, 6.0, sea_on, 0.0)
+	var camber_out: float = helper.camber_m()
+	var shape_ok := is_finite(camber_in) and is_finite(camber_out) and absf(camber_out) > absf(camber_in) + 0.01
+	print("sail camber in ", camber_in, " out ", camber_out, " ", "OK" if shape_ok else "FAIL")
+	ok = ok and shape_ok
+	helper.apply(40.0, true, 6.0, sea_on, 0.0)
+	var port: float = helper.camber_m()
+	helper.apply(40.0, false, 6.0, sea_on, 0.0)
+	var stbd: float = helper.camber_m()
+	var mirror_ok := is_finite(port) and is_finite(stbd) and port * stbd < 0.0 and absf(absf(port) - absf(stbd)) < 0.001
+	print("sail camber tack port ", port, " starboard ", stbd, " ", "OK" if mirror_ok else "FAIL")
+	ok = ok and mirror_ok
+	var before: float = helper.camber_m()
+	helper.apply(NAN, true, 6.0, sea_on, 0.0)
+	var after: float = helper.camber_m()
+	var nan_ok := is_equal_approx(before, after)
+	print("non-finite boom leaves sail ", before, " -> ", after, " ", "OK" if nan_ok else "FAIL")
+	ok = ok and nan_ok
+	helper.apply(40.0, true, 0.0, sea_on, 0.0)
+	var zero_ok: bool = not helper.wake_on and (helper.wake == null or not helper.wake.visible)
+	print("wake off at 0 kn ", "OK" if zero_ok else "FAIL")
+	ok = ok and zero_ok
+	helper.apply(40.0, true, NAN, sea_on, 0.0)
+	var nan_speed_ok: bool = not helper.wake_on
+	print("wake off when speed is not finite ", "OK" if nan_speed_ok else "FAIL")
+	ok = ok and nan_speed_ok
+	helper.apply(40.0, true, 6.0, sea_off, 0.0)
+	var absent_ok: bool = not helper.wake_on
+	print("wake off when sea is absent ", "OK" if absent_ok else "FAIL")
+	ok = ok and absent_ok
+	helper.apply(40.0, true, 6.0, sea_on, 0.0)
+	var on_ok: bool = helper.wake_on and helper.wake != null and helper.wake.visible and helper.wake.mesh != null
+	print("wake on with speed and baked sea ", "OK" if on_ok else "FAIL")
+	ok = ok and on_ok
+	var added_tris: int = helper.added_tris
+	var added_draws: int = helper.added_draws
+	var add_ok := added_tris > 0 and added_tris <= 4000 and added_draws > 0 and added_draws <= 3
+	print("sail wake rigging added triangles ", added_tris, " (limit 4000) draws ", added_draws, " (limit 3) ", "OK" if add_ok else "FAIL")
+	ok = ok and add_ok
+	var tris := 0
+	var draws := 0
+	var stack: Array[Node] = [boat]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			if mi.mesh == null:
+				continue
+			draws += mi.mesh.get_surface_count()
+			for s in mi.mesh.get_surface_count():
+				tris += _surface_tris(mi.mesh, s)
+	var boat_ok := tris <= 30000 and draws <= 12
+	print("boat with props sail wake rigging triangles ", tris, " (limit 30000) draws ", draws, " (limit 12) ", "OK" if boat_ok else "FAIL")
+	ok = ok and boat_ok
+	var rig_ok := boat.get_node_or_null("Cockpit/RiggingLines") != null
+	print("rigging lines ", "OK" if rig_ok else "FAIL")
+	ok = ok and rig_ok
+	boat.queue_free()
 	return ok

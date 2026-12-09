@@ -35,3 +35,5 @@ Ocean (PICO-23, logged separately from the boat budget, counted like the boat ro
 Sky export ceiling (PICO-24): the sky HDRI export stays ≤ 4 MB.
 
 Cockpit props (PICO-22): props ≤ 10 000 triangles and ≤ 5 draw calls, counted like the boat rows. They share the boat `StandardMaterial3D` colours. The headless self-test fails if the props are outside this budget.
+
+Sail, wake and rigging (PICO-25): together they add at most 4 000 triangles and at most 3 draw calls. The boat, including cockpit props, stays ≤ 30 000 triangles and ≤ 12 draw calls. Headless count, not an emulator measurement; emulator fps stays [EMU].
