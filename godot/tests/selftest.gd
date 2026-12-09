@@ -43,6 +43,7 @@ func _finish() -> void:
 	_ok = _pico42_hud_credits() and _ok
 	_ok = _pico42_legibility() and _ok
 	_ok = _pico42b_waves_credit() and _ok
+	_ok = _pico42b_panel_in_view() and _ok
 	print("SELFTEST ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
 
@@ -1921,4 +1922,82 @@ func _pico42b_waves_credit() -> bool:
 		src_ok = src_ok and UiStrings.s("hud_source", "fr").contains(name)
 	print("pico42b FR source line equals EN source line ", src_ok, " ", "OK" if src_ok else "FAIL")
 	ok = ok and src_ok
+	return ok
+
+## PICO-42b fix: "panel in view". The Credits backing must stay inside the
+## 1920x1080 frame with a margin of at least VIEW_MARGIN_PX on every side, in EN
+## and FR, with and without the "Sun: n/a" line.
+##
+## Derivation (desktop camera, default 75 deg vertical FOV, keep-height):
+##   the backing quad is 0.01 m behind the text plane, at depth d = 1.51 m
+##   visible height at depth d   = 2 * d * tan(fov / 2)
+##   screen px per metre         = 1080 / visible height      (about 466 px/m)
+##   screen px per font px       = PANEL_PIXEL_SIZE * screen px per metre
+##   horizontal: same scale (square pixels).
+## Rendered lines: TextParagraph with the same font (CREDITS_GLYPH_SPACING),
+## font_size, width and word-smart breaks as the Credits Label3D, so wrapped
+## lines are counted as drawn.
+## Vertical extent of the Label3D mesh (measured on 1, 2, 3, 5 and 14 lines):
+##   mesh height = n * (font height + line_spacing) = n * pitch
+##   With line_spacing 0 this is n * font height. A negative line_spacing also
+##   moves the mesh up by |line_spacing| / 2 (the top edge stays, the bottom edge
+##   rises), so hud_panel.gd fit() moves the label down by that amount and the
+##   backing is centred on the view. Top and bottom margins are then equal:
+##   (1080 - backing height) / 2.
+## The backing adds PANEL_PAD_M on each side.
+## Horizontal extent: the Label3D mesh spans the drawn glyphs from the left edge
+## of the label box (left-aligned text), which is centred on the view:
+##   box left = 960 - PANEL_WIDTH_PX / 2 * (screen px per font px)
+##   backing left  = box left - pad
+##   backing right = box left + longest rendered line + pad
+## With "Sun: n/a" the sun label is right-aligned on the right edge of the label
+## box, so the backing right = box right + pad (symmetric to the left margin).
+const VIEW_MARGIN_PX := 40.0
+const VIEW_W_PX := 1920.0
+const VIEW_H_PX := 1080.0
+const VIEW_FOV_DEG := 75.0
+
+func _pico42b_lines(text: String, font: Font) -> TextParagraph:
+	var tp := TextParagraph.new()
+	tp.width = HudPanel.PANEL_WIDTH_PX
+	tp.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	tp.add_string(text, font, HudPanel.PANEL_FONT_SIZE)
+	return tp
+
+func _pico42b_panel_in_view() -> bool:
+	var ok := true
+	var fv := FontVariation.new()
+	fv.base_font = ThemeDB.fallback_font
+	fv.spacing_glyph = HudPanel.CREDITS_GLYPH_SPACING
+	# The backing quad sits 0.01 m behind the text plane (fit(): z = -0.01).
+	var back_dist := HudPanel.PANEL_DISTANCE_M + 0.01
+	var px_per_m := VIEW_H_PX / (2.0 * back_dist * tan(deg_to_rad(VIEW_FOV_DEG / 2.0)))
+	var s_px := HudPanel.PANEL_PIXEL_SIZE * px_per_m
+	var font_h := ThemeDB.fallback_font.get_height(HudPanel.PANEL_FONT_SIZE)
+	var pitch := font_h + HudPanel.CREDITS_LINE_SPACING_PX
+	var pad_font := HudPanel.PANEL_PAD_M / HudPanel.PANEL_PIXEL_SIZE
+	var box_left_px := VIEW_W_PX / 2.0 - 0.5 * HudPanel.PANEL_WIDTH_PX * s_px
+	for lang in ["en", "fr"]:
+		for sun in [false, true]:
+			var full := HudPanel.credits_text(lang, sun)
+			var body := full
+			var sun_s := UiStrings.s("sun_na", lang)
+			if sun:
+				body = full.replace("\n" + sun_s + "\n", "\n")
+			var tp := _pico42b_lines(body, fv)
+			var n := tp.get_line_count()
+			var mesh_font := float(n) * pitch
+			var back_h := (mesh_font + 2.0 * pad_font) * s_px
+			var max_w := 0.0
+			for i in n:
+				max_w = maxf(max_w, tp.get_line_width(i))
+			if sun:
+				max_w = HudPanel.PANEL_WIDTH_PX
+			var back_w := (max_w + 2.0 * pad_font) * s_px
+			var m_v := (VIEW_H_PX - back_h) / 2.0
+			var m_left := box_left_px - pad_font * s_px
+			var m_right := VIEW_W_PX - (box_left_px + (max_w + pad_font) * s_px)
+			var good := m_v >= VIEW_MARGIN_PX and m_left >= VIEW_MARGIN_PX and m_right >= VIEW_MARGIN_PX
+			print("pico42b panel in view ", lang, " sun_na=", sun, " rendered lines ", n, " pitch ", "%.0f" % pitch, " font px, mesh height ", "%.0f" % mesh_font, " font px -> backing ", "%.0f" % back_h, " x ", "%.0f" % back_w, " px, margin top/bottom ", "%.1f" % m_v, " px, left ", "%.1f" % m_left, " px, right ", "%.1f" % m_right, " px (min ", VIEW_MARGIN_PX, ") ", "OK" if good else "FAIL")
+			ok = ok and good
 	return ok

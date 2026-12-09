@@ -18,17 +18,26 @@ const BANNER_PIXEL_SIZE := 0.0018
 const STRIP_FONT_SIZE := 88
 const STRIP_PIXEL_SIZE := 0.0016
 const LINE_SPACING_PX := -22.0
-const CREDITS_LINE_SPACING_PX := -30.0   # PICO-42b: the added waves credit wraps to 3 lines; tighter spacing keeps the FR panel inside the view
+const CREDITS_LINE_SPACING_PX := -30.0   # tighter than the HUD (-22): the waves credit wraps, and the FR panel must stay inside the view
 const GAP_M := 0.035
 const BANNER_WRAP_PX := 2150.0   # font px; about 1800 screen px at 1080p
 
 const PANEL_WIDTH_PX := 2440.0
-const PANEL_PAD_M := 0.06
+# PICO-42b fix: 0.06 m of padding put the backing about 23 px from the left edge.
+# 0.015 m keeps the backing >= 40 px inside the frame on every side.
+const PANEL_PAD_M := 0.015
+# Horizontal glyph spacing of the Credits text, in font px. -5 px (about 11 %
+# tighter) pulls the short continuation lines ("Haven, CC0.", "(ASSETS.md)")
+# back onto the line above, so the FR panel loses 2 rendered lines. Cap height
+# is unchanged (spacing is horizontal only).
+const CREDITS_GLYPH_SPACING := -5
 
 var is_open := false
 var root: Node3D
 var label: Label3D
+var sun_label: Label3D   # "Sun: n/a" moved to the top-right of the title row, so it adds no line
 var backing: MeshInstance3D
+var credits_font: FontVariation
 var aux: Label3D   # secondary HUD lines (heel, helm, key hint), head-locked above the mode label
 var _boat: Node3D
 var _cam: Camera3D
@@ -112,7 +121,28 @@ func attach(boat: Node3D, cam: Camera3D) -> void:
 	label.position.x = -0.5 * PANEL_WIDTH_PX * PANEL_PIXEL_SIZE   # left-aligned block, centred on the panel
 	label.no_depth_test = true
 	label.render_priority = 21
+	credits_font = FontVariation.new()
+	credits_font.base_font = ThemeDB.fallback_font
+	credits_font.spacing_glyph = CREDITS_GLYPH_SPACING
+	label.font = credits_font
 	root.add_child(label)
+	sun_label = Label3D.new()
+	sun_label.name = "CreditsSunNA"
+	sun_label.pixel_size = PANEL_PIXEL_SIZE
+	sun_label.font_size = PANEL_FONT_SIZE
+	sun_label.outline_size = 10
+	sun_label.font = credits_font
+	sun_label.width = PANEL_WIDTH_PX
+	sun_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sun_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sun_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	# Right-aligned Label3D: the text ends at the node position, so put the node
+	# on the right edge of the text block.
+	sun_label.position.x = 0.5 * PANEL_WIDTH_PX * PANEL_PIXEL_SIZE
+	sun_label.no_depth_test = true
+	sun_label.render_priority = 21
+	sun_label.visible = false
+	root.add_child(sun_label)
 	backing = MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	backing.mesh = quad
@@ -125,10 +155,22 @@ func attach(boat: Node3D, cam: Camera3D) -> void:
 	backing.material_override = mat
 	root.add_child(backing)
 
+## The "Sun: n/a" / "Soleil : n/a" line is taken out of the vertical stack and
+## drawn at the right end of the title row, so it costs no extra line.
 func set_text(text: String) -> void:
 	if label == null:
 		return
-	label.text = text
+	var body := text
+	var sun := ""
+	for lang in ["en", "fr"]:
+		var s := UiStrings.s("sun_na", lang)
+		if s != "" and body.contains("\n" + s + "\n"):
+			sun = s
+			body = body.replace("\n" + s + "\n", "\n")
+	label.text = body
+	if sun_label != null:
+		sun_label.text = sun
+		sun_label.visible = sun != ""
 	fit()
 
 ## Size the backing to the text. Label3D builds its mesh lazily, so main.gd
@@ -136,14 +178,28 @@ func set_text(text: String) -> void:
 func fit() -> void:
 	if label == null or backing == null:
 		return
-	var size_px := label.get_aabb().size
-	if size_px.x <= 0.0 or size_px.y <= 0.0:
+	var box := label.get_aabb()
+	if box.size.x <= 0.0 or box.size.y <= 0.0:
 		return
-	var w := size_px.x + 2.0 * PANEL_PAD_M
-	var h := size_px.y + 2.0 * PANEL_PAD_M
+	# Label3D centres the text block using the unadjusted line height, so a negative
+	# line_spacing moves the drawn block up by half of |line_spacing| (measured:
+	# +0.024 m for -30 font px, +0.0176 m for -22). Cancel it so the backing is
+	# centred on the view and the top and bottom margins are equal.
+	label.position.y = 0.5 * CREDITS_LINE_SPACING_PX * PANEL_PIXEL_SIZE
+	box.position += Vector3(label.position.x, label.position.y, 0.0)
+	if sun_label != null and sun_label.visible:
+		# Top of the title row: a top-aligned Label3D starts at its node position,
+		# so put the node on the top edge of the main text block.
+		sun_label.position.y = box.position.y + box.size.y
+		var sb := sun_label.get_aabb()
+		if sb.size.x > 0.0 and sb.size.y > 0.0:
+			sb.position += Vector3(sun_label.position.x, sun_label.position.y, 0.0)
+			box = box.merge(sb)
+	var w := box.size.x + 2.0 * PANEL_PAD_M
+	var h := box.size.y + 2.0 * PANEL_PAD_M
 	(backing.mesh as QuadMesh).size = Vector2(w, h)
-	var c := label.get_aabb().get_center()
-	backing.position = Vector3(label.position.x + c.x, label.position.y + c.y, -0.01)
+	var c := box.get_center()
+	backing.position = Vector3(c.x, c.y, -0.01)
 
 ## Open in front of the head, on the boat's forward axis (-Z), and stay there.
 func set_open(value: bool) -> void:
