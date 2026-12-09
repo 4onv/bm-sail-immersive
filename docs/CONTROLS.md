@@ -102,4 +102,21 @@ The left menu button already takes part in the debug performance overlay chord (
 
 **Date list footer.** `[,] list  ·  . next  ·  / previous  ·  Enter choose` / `[,] liste  ·  . suivant  ·  / précédent  ·  Entrée choisir`. The keys did not change.
 
-**Legibility (headless desktop capture, not the headset view).** `docs/screenshots/pico-42-hud-en.png`, `pico-42-hud-fr.png`, `pico-42-credits-en.png` and `pico-42-credits-fr.png` are 1920×1080 captures of the real `main.tscn` (Godot 4.7.2, `gl_compatibility`, xvfb, the desktop camera with its default 75° vertical field of view). Cap height, measured on the pixels of the first capital letter of each line: strip lines 44–46 px (4.1–4.3 % of 1080), mode banner 47–49 px (4.4–4.5 %), Credits lines 43–45 px (4.0–4.2 %). The secondary lines above the banner (heel and leeway, helm and sheet, key hints) are 30–36 px (2.8–3.3 %), below the 4 % target. The headset view stays [EMU].
+**Legibility (headless desktop capture, not the headset view).** `docs/screenshots/pico-42-hud-en.png`, `pico-42-hud-fr.png`, `pico-42-credits-en.png` and `pico-42-credits-fr.png` are 1920×1080 captures of the real `main.tscn` (Godot 4.7.2, `gl_compatibility`, xvfb, the desktop camera with its default 75° vertical field of view).
+
+Cap height is the height in pixels of a capital letter (baseline to top of the capital), measured on the bright pixels of each text line. After the Testeur FAIL (secondary lines 2.8–3.3 %), the secondary block uses the same size as the strip:
+
+| Block | Label3D size | Measured cap height | Share of 1080 |
+|---|---|---|---|
+| Secondary block: heel/leeway (ESTIMATED), helm/sheet, two key-hint lines incl. `K credits` / `K crédits` | font 88, pixel 0.0016, 1.5 m | 47–48 px | 4.4 % |
+| Mode banner | font 80, pixel 0.0018, 1.5 m | 47–49 px | 4.4–4.5 % |
+| Strip: departure, wind, sea, speed, source | font 88, pixel 0.0016, 1.5 m | 47–49 px | 4.4–4.5 % |
+| Credits panel | font 88, pixel 0.0016, 1.5 m | 47–49 px | 4.4–4.5 % |
+
+The pre-existing boat nameplate on the instrument panel (`boat_mesh.gd`, two lines at the bottom) is about 23 px (2.1 %) and was not changed.
+
+Layout: the secondary block, the banner and the strip are stacked from the top of the view (`HudPanel.layout`), each block's height taken from its Label3D, so a banner that wraps to two lines (long mode labels: reanalysis, climatology) or an extra `Sun: n/a` line pushes the blocks below it down instead of overlapping them. The banner wraps (`BANNER_WRAP_PX`) instead of running off both sides of the view.
+
+Credits panel placement: it is put at the eye position with the camera's orientation, 1.5 m ahead along the camera's forward axis, and stays attached to the boat (world-locked). While it is open the HUD labels behind it (strip, banner, secondary block) are hidden. In French the NOAA credit has a manual line break before the second `NOAA`, so the second line starts with a capital.
+
+Derivation of the self-test threshold: cap height (screen px) = K × font_size × pixel_size / distance_m, with K = 502 fixed by the earlier measurement (strip font 84, pixel 0.0016, 1.5 m → 45 px: K = 45 × 1.5 / (84 × 0.0016)). 4.3 % of 1080 = 46.44 px, so font_size × pixel_size / distance_m must be at least 0.0925 m. The self-test `_pico42_legibility` checks the strip, the banner, the secondary block and the Credits panel. The headset view stays [EMU].

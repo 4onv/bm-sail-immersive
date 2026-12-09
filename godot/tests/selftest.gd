@@ -41,6 +41,7 @@ func _finish() -> void:
 	_ok = _date_picker() and _ok
 	_ok = _pico25_sail_wake() and _ok
 	_ok = _pico42_hud_credits() and _ok
+	_ok = _pico42_legibility() and _ok
 	print("SELFTEST ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
 
@@ -1766,7 +1767,7 @@ func _pico42_hud_credits() -> bool:
 		var ct := HudPanel.credits_text(l, false)
 		var a := ct.contains("Open-Meteo") and ct.contains("CC BY 4.0")
 		var b := ct.contains("Copernicus Climate Change Service (C3S)") and ct.contains("10.24381/cds.adbb2d47") and ct.contains("ERA5")
-		var c := ct.contains("NOAA GFS —") and (ct.contains("no endorsement by NOAA implied") if l == "en" else ct.contains("aucune approbation de la NOAA"))
+		var c := ct.contains("NOAA GFS —") and (ct.contains("no endorsement by NOAA implied") if l == "en" else ct.replace("\n", " ").contains("aucune approbation de la NOAA"))
 		var d := ct.contains(UiStrings.sky_credit(l))
 		var e := ct.contains("ASSETS.md") and ct.contains("Godot Engine") and ct.contains("MIT")
 		var one := a and b and c and d and e
@@ -1823,4 +1824,56 @@ func _pico42_hud_credits() -> bool:
 	print("pico42 credits panel closed ", closed_ok, " opened ", opened_ok, " closed again ", shut_ok, " K free in InputMap ", key_free, " wired ", wired, " (1 interaction) ", "OK" if panel_ok else "FAIL")
 	ok = ok and panel_ok
 	boat.free()
+	return ok
+
+
+## PICO-42 legibility: every HUD / banner / secondary / Credits Label3D must be
+## large enough for a >= 4.3 % cap height on a 1920x1080 capture.
+##
+## Derivation (docs/CONTROLS.md, PICO-42), calibrated on the captures:
+##   cap height (screen px) = K * font_size * pixel_size / distance_m
+##   K is fixed by one measurement: the strip at font_size 84, pixel_size 0.0016,
+##   1.5 m in front of the camera had a capital-letter height of 45 px, so
+##   K = 45 * 1.5 / (84 * 0.0016) = 502.
+##   4.3 % of 1080 = 46.44 px, so the threshold on
+##   font_size * pixel_size / distance_m is 46.44 / 502 = 0.0925 m.
+##   Check on the new sizes: 88 * 0.0016 / 1.5 m -> 47.1 px predicted, 47-48 px
+##   measured; banner 80 * 0.0018 / 1.5 m -> 48.2 px predicted, 47-49 px measured.
+const PICO42_CAP_K := 502.0
+const PICO42_MIN_CAP_PX := 46.44
+
+func _pico42_predicted_cap_px(font_size: int, pixel_size: float, distance_m: float) -> float:
+	return PICO42_CAP_K * float(font_size) * pixel_size / distance_m
+
+func _pico42_legibility() -> bool:
+	var ok := true
+	var packed: PackedScene = load("res://scenes/main.tscn")
+	var m: Node = packed.instantiate()
+	root.add_child(m)
+	var labels := {
+		"strip (hud)": m.get("hud") as Label3D,
+		"mode banner": m.get("banner") as Label3D,
+	}
+	var panel: RefCounted = m.get("hud_panel")
+	labels["secondary block (aux)"] = panel.get("aux") as Label3D
+	labels["credits panel"] = panel.get("label") as Label3D
+	for name in labels:
+		var l: Label3D = labels[name]
+		if l == null:
+			print("FAIL pico42 legibility missing label ", name)
+			ok = false
+			continue
+		var d := absf(l.position.z)
+		if name == "credits panel":
+			d = HudPanel.PANEL_DISTANCE_M
+		var cap := _pico42_predicted_cap_px(l.font_size, l.pixel_size, d)
+		var good := cap >= PICO42_MIN_CAP_PX and d > 0.5
+		print("pico42 legibility ", name, " font_size ", l.font_size, " pixel_size ", l.pixel_size, " distance ", d, " m -> predicted cap ", "%.1f" % cap, " px = ", "%.2f" % (cap / 10.8), " % (min ", PICO42_MIN_CAP_PX, " px) ", "OK" if good else "FAIL")
+		ok = ok and good
+	# The banner wraps a long mode label instead of running off the view.
+	var banner: Label3D = labels["mode banner"]
+	var wrap_ok := banner != null and banner.autowrap_mode != TextServer.AUTOWRAP_OFF and banner.width > 0.0 and banner.width <= 2270.0
+	print("pico42 banner wraps long mode labels (width ", banner.width if banner != null else -1.0, " font px) ", "OK" if wrap_ok else "FAIL")
+	ok = ok and wrap_ok
+	m.queue_free()
 	return ok

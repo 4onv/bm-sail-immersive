@@ -74,7 +74,7 @@ const TABLE := {
 	},
 	"credits_noaa": {
 		"en": "NOAA GFS — no endorsement by NOAA implied",
-		"fr": "NOAA GFS — aucune approbation de la NOAA n'est sous-entendue",
+		"fr": "NOAA GFS — aucune approbation de la\nNOAA n'est sous-entendue",
 	},
 	"credits_assets": {
 		"en": "Boat, ocean, sail, props, sound: home-made (ASSETS.md)",

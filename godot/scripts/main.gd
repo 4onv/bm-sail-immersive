@@ -118,8 +118,9 @@ func _build_world() -> void:
 	# Big pixel_size and an outline so it stays legible on a 1080p screen capture.
 	hud = Label3D.new()
 	hud.position = Vector3(0, -0.32, -1.5)
-	hud.pixel_size = 0.0016
-	hud.font_size = 84   # PICO-42: primary strip sized for >= 4 % cap height at 1080p (see PR)
+	hud.pixel_size = HudPanel.STRIP_PIXEL_SIZE
+	hud.font_size = HudPanel.STRIP_FONT_SIZE   # PICO-42: >= 4.3 % cap height at 1080p (see docs/CONTROLS.md)
+	hud.line_spacing = HudPanel.LINE_SPACING_PX
 	hud.outline_size = 16
 	hud.modulate = Color(1, 1, 1)
 	hud.no_depth_test = true
@@ -127,9 +128,14 @@ func _build_world() -> void:
 	cam.add_child(hud)
 	banner = Label3D.new()
 	banner.position = Vector3(0, 0.42, -1.5)
-	banner.pixel_size = 0.0018
-	banner.font_size = 80
+	banner.pixel_size = HudPanel.BANNER_PIXEL_SIZE
+	banner.font_size = HudPanel.BANNER_FONT_SIZE
 	banner.outline_size = 18
+	# PICO-42: a long mode label (reanalysis, climatology) wraps to a second line
+	# instead of running off both sides of the view. Size unchanged.
+	banner.width = HudPanel.BANNER_WRAP_PX
+	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.no_depth_test = true
 	banner.render_priority = 10
 	cam.add_child(banner)
@@ -456,6 +462,13 @@ func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, 
 	banner.modulate = BANNER_CLIMO_COLOR if (not no_data and store.mode() == "climatology") else Color(0.7, 1.0, 0.8)
 	hud.text = str(shown["body"])
 	hud_panel.set_aux(str(shown["aux"]))
+	hud_panel.layout(banner, hud)
+	# PICO-42: while the Credits panel is open the HUD labels behind it are hidden,
+	# so no strip or secondary line shows around the panel.
+	var hud_on := not hud_panel.is_open
+	hud.visible = hud_on
+	banner.visible = hud_on
+	hud_panel.aux.visible = hud_on
 	if hud_panel.is_open:
 		var ct := HudPanel.credits_text(lang, sun_na)
 		if ct != _credits_shown:
