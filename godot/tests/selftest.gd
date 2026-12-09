@@ -1665,6 +1665,30 @@ func _pico25_sail_wake() -> bool:
 	var boat_ok := tris <= 30000 and draws <= 12
 	print("boat with props sail wake rigging triangles ", tris, " (limit 30000) draws ", draws, " (limit 12) ", "OK" if boat_ok else "FAIL")
 	ok = ok and boat_ok
+	var sheet_ok := true
+	for case in [[40.0, true], [40.0, false], [88.0, true], [8.0, false]]:
+		var ang := float(case[0])
+		var from_port := bool(case[1])
+		boat.set_boom(ang, from_port)
+		helper.apply(ang, from_port, 6.0, sea_on, 0.0)
+		var sail_mi := boat.get_node("Cockpit/Boom/Sail") as MeshInstance3D
+		var clew := sail_mi.to_global(Vector3(0.0, 0.0, float(CockpitLayout.SAIL_FOOT_M)))
+		var rig := boat.get_node("Cockpit/RiggingLines") as MeshInstance3D
+		var nearest := INF
+		var nearest_p := Vector3.ZERO
+		if rig.mesh != null:
+			var arrays: Array = rig.mesh.surface_get_arrays(0)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for v in verts:
+				var gp := rig.to_global(v)
+				var d := gp.distance_to(clew)
+				if d < nearest:
+					nearest = d
+					nearest_p = gp
+		var one := nearest < 0.08 and signf(nearest_p.x) == signf(clew.x) or (absf(clew.x) < 0.05 and nearest < 0.08)
+		print("mainsheet boom ", ang, " port ", from_port, " clew ", clew, " nearest ", nearest_p, " dist ", nearest, " ", "OK" if one else "FAIL")
+		sheet_ok = sheet_ok and one
+	ok = ok and sheet_ok
 	var rig_ok := boat.get_node_or_null("Cockpit/RiggingLines") != null
 	print("rigging lines ", "OK" if rig_ok else "FAIL")
 	ok = ok and rig_ok

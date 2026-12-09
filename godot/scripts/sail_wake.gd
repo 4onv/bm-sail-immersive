@@ -162,7 +162,8 @@ func _build_rigging(boom_yaw_deg: float) -> void:
 	var foot := float(CockpitLayout.SAIL_FOOT_M)
 	var boom_y := float(CockpitLayout.BOOM_Y_M)
 	# Boom local +Z is aft. Yaw rotates that direction.
-	var tip := Vector3(0.0, boom_y, mast_z) + Vector3(-sin(yaw), 0.0, cos(yaw)) * foot
+	# Godot +Y yaw sends local +Z toward +X, matching boat.gd set_boom.
+	var tip := Vector3(0.0, boom_y, mast_z) + Vector3(sin(yaw), 0.0, cos(yaw)) * foot
 	var sheet_end := Vector3(0.0, deck_y + 0.2, float(CockpitLayout.COCKPIT_STATION_Z_M) - 0.4)
 	_line(st, tip, sheet_end)
 	rigging.mesh = _commit(st)
