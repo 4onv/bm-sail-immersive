@@ -22,7 +22,7 @@ const TABLE := {
 	},
 	"hud_source": {
 		"en": "Source: Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS",
-		"fr": "Source : Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS",
+		"fr": "Source: Open-Meteo.com (CC BY 4.0) · ERA5/C3S · NOAA GFS",
 	},
 	"hud_hint_keys": {
 		"en": "[A/D helm · W/S sheet · C centre · P autopilot]",
@@ -56,10 +56,6 @@ const TABLE := {
 		"en": "Forecast date has passed · shown as a replay",
 		"fr": "Date de prévision passée · affichée comme un rejeu",
 	},
-	"credits_control": {
-		"en": "Credits: K key or left menu button",
-		"fr": "Crédits : touche K ou bouton menu gauche",
-	},
 	"credits_title": {
 		"en": "Credits",
 		"fr": "Crédits",
@@ -71,6 +67,10 @@ const TABLE := {
 	"credits_era5": {
 		"en": "ERA5: Copernicus Climate Change Service (C3S) / ECMWF (doi:10.24381/cds.adbb2d47)",
 		"fr": "ERA5 : Copernicus Climate Change Service (C3S) / ECMWF (doi:10.24381/cds.adbb2d47)",
+	},
+	"credits_waves": {
+		"en": "Waves: ERA5-Ocean (C3S), GFS-Wave (NOAA NCEP), MFWAM (Meteo-France, generated using E.U. Copernicus Marine Service Information).",
+		"fr": "Vagues : ERA5-Ocean (C3S), GFS-Wave (NOAA NCEP), MFWAM (Meteo-France, generated using E.U. Copernicus Marine Service Information).",
 	},
 	"credits_noaa": {
 		"en": "NOAA GFS — no endorsement by NOAA implied",
@@ -92,7 +92,7 @@ const TABLE := {
 
 ## Lines of the Credits panel, in order. The sky credit is SkySun's own constant.
 const CREDITS_KEYS: PackedStringArray = [
-	"credits_open_meteo", "credits_era5", "credits_noaa",
+	"credits_open_meteo", "credits_era5", "credits_waves", "credits_noaa",
 ]
 const CREDITS_TAIL_KEYS: PackedStringArray = [
 	"credits_assets", "credits_engine",
