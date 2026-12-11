@@ -163,6 +163,8 @@ jobs:
           trap finish EXIT
           GODOT=$(ls "$HOME/godot"/Godot_v4.7.2-stable_linux.x86_64)
           "$GODOT" --headless --path godot --script tests/selftest.gd
+          "$GODOT" --headless --path godot --script tests/practice_rules.gd
+          "$GODOT" --headless --path godot --script tests/practice_walkthrough.gd
           status=PASS
       - name: Record job end
         id: endclock

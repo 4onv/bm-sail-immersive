@@ -42,6 +42,7 @@ var hud: Label3D
 var banner: Label3D
 var date_list: Label3D
 var hud_panel := HudPanel.new()   # PICO-42 Credits panel (K, or left menu button)
+var practice := preload("res://scripts/practice/console.gd").new()
 var _credits_shown := ""
 var _menu_chord := false
 var date_list_open := false
@@ -66,6 +67,7 @@ func _ready() -> void:
 	files = WeatherStore.list_baked()
 	picker.build(files)
 	_build_world()
+	practice.setup(self)
 	_try_start_xr()
 	_build_audio()
 	if files.is_empty():
@@ -161,6 +163,8 @@ func _try_start_xr() -> void:
 	add_child(probe)
 
 func _on_xr_button(name: String, hand: String) -> void:
+	if practice.xr_button(name, hand):
+		return
 	match name:
 		"ax_button": _load_index(file_idx + 1)
 		"by_button": _load_index(file_idx - 1)
@@ -179,6 +183,8 @@ func _on_xr_button(name: String, hand: String) -> void:
 				helm.toggle_autopilot()
 
 func _on_xr_button_released(name: String, hand: String) -> void:
+	if practice.opened:
+		return
 	if name == "menu_button" and hand == "left_hand" and not _menu_chord:
 		_toggle_credits()
 
@@ -237,6 +243,10 @@ func _load_index(i: int) -> void:
 
 ## Load the baked file that covers requested_date, or the labelled no-data state.
 func _apply_date(requested_date: String) -> void:
+	practice.record_end("changed")
+	practice.instruments.reset()
+	practice.transport.stop("departure")
+	practice.latest_frame.clear()
 	var clock := SailDatePicker.utc_today()
 	var result := picker.resolve(requested_date, clock)
 	selected_date = requested_date.substr(0, 10)
@@ -304,6 +314,9 @@ func _toggle_credits() -> void:
 	_credits_shown = ""
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if practice.keyboard(ev):
+		get_viewport().set_input_as_handled()
+		return
 	if ev.is_action_pressed("helm_centre"):
 		helm.centre()
 		return
@@ -344,6 +357,12 @@ func _fmt(v: float, d := 1) -> String:
 	return "n/a" if is_nan(v) else ("%." + str(d) + "f") % v
 
 func _process(dt: float) -> void:
+	if practice.opened:
+		hud.visible = false
+		banner.visible = false
+		hud_panel.aux.visible = false
+		date_list.visible = false
+		return
 	scene_t += dt
 	if no_data or store.data.is_empty():
 		_push_sun()
@@ -388,6 +407,7 @@ func _process(dt: float) -> void:
 	if not paused:
 		sim_s += float(step["sim_dt_s"])
 		progress_nm += float(step["distance_nm"])
+		if practice.after_advance(): return
 		var L := float(leg["length_nm"])
 		if progress_nm >= L or sim_s >= 48.0 * 3600.0:
 			_load_index(file_idx)   # leg finished: restart the same date (spike behaviour)
@@ -432,6 +452,9 @@ func _process(dt: float) -> void:
 		sail_wake.apply(boom_now, twa < 0.0, _boat_speed_kn, sea, _heel_deg)
 
 	_fill_audio(tws)
+	practice.tick(dt, {"heading": _heading, "course": _course_at(progress_nm), "twa": twa,
+		"target": _trim_target, "sheet": helm.sheet_deg, "wind": tws, "gust": gust, "wave": hs,
+		"period": wvper, "heel": _heel_deg, "leeway": _leeway_deg, "speed": _boat_speed_kn})
 	_update_hud(tws, wdir, gust, hs, wvdir, wvper, twa)
 
 ## Active baked sample: voyage seconds and the leg position at progress_nm.
@@ -449,6 +472,7 @@ func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, 
 		t = store.label(lang)
 	var dep_shown := selected_date if selected_date != "" else store.departure_date()
 	var extra: PackedStringArray = []
+	extra.append(practice.strip())
 	extra.append(BoatPhysics.hud_motion_line(lang, _heel_deg, _leeway_deg))
 	extra.append(helm.helm_line(lang) + "  ·  " + HelmInput.trim_line(lang, helm.trim_state(_trim_target)))
 	var sun_na := sky_sun != null and sky_sun.is_na
