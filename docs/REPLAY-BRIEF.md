@@ -25,6 +25,12 @@ The difference is the second bake minus the first. Each departure keeps its own 
 
 ## Verification
 
+A time-compressed recording can use a WebVTT subtitle track with the original mode and conditions on every frame. Set the seconds per frame to match the edited clip.
+
+```sh
+python tools/replay_cues.py data/baked/weather-forecast-2026-12-10.json --nm 30 --frames 4 --seconds-per-frame 3 --output clip.vtt
+```
+
 ```sh
 python -m unittest discover -s tools/tests -p test_replay_brief.py
 ```
