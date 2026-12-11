@@ -140,11 +140,11 @@ var selection := 0
 var enrolled := ""
 var progress: Dictionary = {}
 var graduated: Dictionary = {}
-const PATH := "user://cockpit_courses.cfg"
+var storage_path := "user://cockpit_courses.cfg"
 
 func load_local() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) != OK:
+	if cfg.load(storage_path) != OK:
 		return
 	for course in TRACKS:
 		var id := str(course.id)
@@ -157,7 +157,7 @@ func save() -> bool:
 		cfg.set_value("stages",id,progress[id])
 	for id in graduated:
 		cfg.set_value("completed",id,graduated[id])
-	return cfg.save(PATH) == OK
+	return cfg.save(storage_path) == OK
 
 func active_course() -> Dictionary:
 	return TRACKS[selection]

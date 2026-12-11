@@ -245,6 +245,8 @@ func _load_index(i: int) -> void:
 func _apply_date(requested_date: String) -> void:
 	practice.record_end("changed")
 	practice.instruments.reset()
+	practice.transport.stop("departure")
+	practice.latest_frame.clear()
 	var clock := SailDatePicker.utc_today()
 	var result := picker.resolve(requested_date, clock)
 	selected_date = requested_date.substr(0, 10)
@@ -405,6 +407,7 @@ func _process(dt: float) -> void:
 	if not paused:
 		sim_s += float(step["sim_dt_s"])
 		progress_nm += float(step["distance_nm"])
+		if practice.after_advance(): return
 		var L := float(leg["length_nm"])
 		if progress_nm >= L or sim_s >= 48.0 * 3600.0:
 			_load_index(file_idx)   # leg finished: restart the same date (spike behaviour)

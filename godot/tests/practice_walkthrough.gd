@@ -16,6 +16,13 @@ func walk() -> void:
 	await process_frame
 	await process_frame
 	var menu = main.practice
+	var scratch := "user://qa-%s-" % str(Time.get_ticks_usec())
+	menu.journal.storage_path = scratch + "log.cfg"
+	menu.courses.storage_path = scratch + "courses.cfg"
+	menu.journal.runs.clear()
+	menu.journal.marks.clear()
+	menu.courses.progress.clear()
+	menu.courses.graduated.clear()
 	check(main.store.data.has("samples"), "shipped bake loads")
 	var key := InputEventKey.new()
 	key.pressed = true
@@ -54,6 +61,22 @@ func walk() -> void:
 	check(menu.cursor == 1, "controller navigation")
 	main._on_xr_button("grip_click","right_hand")
 	check(not menu.opened, "controller closes practice")
+	menu.toggle()
+	check(main.cam.is_position_in_frustum(menu.global_position), "panel opens in view")
+	check(menu.transport.set_clip(main.store.path, "Test passage", 0, 1, 2, 48), "configure passage")
+	menu.play_clip()
+	check(not main.paused and not menu.opened and menu.transport.playing, "start passage in cockpit")
+	main.sim_s = menu.transport.end_seconds - 0.01
+	main._process(0.1)
+	check(menu.opened and main.paused and menu.page == "transport", "passage stops at its boundary")
+	menu.transport.looped = true
+	menu.play_clip()
+	main.sim_s = menu.transport.end_seconds - 0.01
+	main._process(0.1)
+	check(not menu.opened and menu.transport.playing and main.sim_s == menu.transport.start_seconds, "repeat resets voyage clock")
+	for path in [menu.journal.storage_path, menu.courses.storage_path]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	main.queue_free()
 	await process_frame
 	print("Practice walkthrough: ",issues.size()," failure(s)")

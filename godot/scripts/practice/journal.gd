@@ -1,6 +1,6 @@
 extends RefCounted
 ## A bounded cockpit log. Recorded checkpoints refer to a baked file, route position and time.
-const PATH := "user://cockpit_practice.cfg"
+var storage_path := "user://cockpit_practice.cfg"
 const LIMIT := 30
 var runs: Array = []
 var marks: Array = []
@@ -8,7 +8,7 @@ var error := ""
 
 func load_local() -> void:
 	var cfg := ConfigFile.new()
-	var result := cfg.load(PATH)
+	var result := cfg.load(storage_path)
 	if result == ERR_FILE_NOT_FOUND:
 		return
 	if result != OK:
@@ -31,7 +31,7 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("practice", "runs", runs)
 	cfg.set_value("practice", "marks", marks)
-	error = "" if cfg.save(PATH) == OK else "write"
+	error = "" if cfg.save(storage_path) == OK else "write"
 
 func add_run(run: Dictionary) -> void:
 	runs.push_front(run.duplicate(true))
@@ -76,3 +76,41 @@ func totals() -> Dictionary:
 			complete += 1
 			stages[str(run.id)] = true
 	return {"runs": runs.size(), "complete": complete, "unique": stages.size(), "seconds": seconds}
+
+## Use scored attempts in the retained log. Interruptions do not count as failed drills.
+func exercise_record(id: String) -> Dictionary:
+	var record := {"completed": 0, "attempts": 0, "best": 0.0, "last": "", "valid": 0.0, "in_band": 0.0}
+	for attempt in runs:
+		if str(attempt.get("id", "")) != id:
+			continue
+		var outcome := str(attempt.get("outcome", ""))
+		if outcome != "complete" and outcome != "expired":
+			continue
+		if record.last == "":
+			record.last = outcome
+		record.attempts += 1
+		if outcome == "complete":
+			record.completed += 1
+		record.best = maxf(record.best, float(attempt.get("best_hold", 0)))
+		record.valid += float(attempt.get("valid", 0))
+		record.in_band += float(attempt.get("in_band", 0))
+	return record
+
+## Revisit an uncompleted exercise first, then try one without a scored attempt.
+## Among ties, keep curriculum order so the next choice is stable.
+func suggested_exercise(exercises: Array) -> int:
+	var choice := -1
+	var lowest_priority := 4
+	for i in range(exercises.size()):
+		var record := exercise_record(str(exercises[i].id))
+		var priority := 3
+		if record.attempts > 0 and record.completed == 0:
+			priority = 0
+		elif record.attempts == 0:
+			priority = 1
+		elif record.last == "expired":
+			priority = 2
+		if priority < lowest_priority:
+			choice = i
+			lowest_priority = priority
+	return choice

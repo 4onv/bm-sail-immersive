@@ -9,6 +9,10 @@ var instruments := preload("res://scripts/practice/instruments.gd").new()
 var courses := preload("res://scripts/practice/courses.gd").new()
 var finder := preload("res://scripts/practice/clip_finder.gd").new()
 var debrief := preload("res://scripts/practice/debrief.gd").new()
+var transport := preload("res://scripts/practice/transport.gd").new()
+const Coach := preload("res://scripts/practice/coach.gd")
+const Checkpoint := preload("res://scripts/practice/checkpoint.gd")
+var latest_frame: Dictionary = {}
 var journal := Journal.new()
 var browse := Browser.new()
 var host
@@ -63,6 +67,10 @@ func toggle() -> void:
 	if opened:
 		close()
 	else:
+		global_transform = host.cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0, -1.65))
+		if host.date_list_open:
+			host.date_list_open = false
+			host._refresh_date_list()
 		was_paused = host.paused
 		host.paused = true
 		opened = true
@@ -90,10 +98,11 @@ func back() -> void:
 	match page:
 		"home": close()
 		"exercise": show_page("exercises")
-		"run": show_page("history")
+		"run","progress": show_page("history")
 		"sample": show_page("instruments")
-		"trace","run_compare": show_page("run")
+		"trace","run_compare","coaching": show_page("run")
 		"clip_detail": show_page("clips")
+		"point_compare": show_page("mark")
 		"reset_course": show_page("courses")
 		"mark": show_page("marks")
 		_: show_page("home")
@@ -124,6 +133,7 @@ func render() -> void:
 			option("courses","Training courses","Parcours guidés")
 			option("instruments","Instrument history","Historique des instruments")
 			option("clips","Find a weather clip","Rechercher un passage météo")
+			if transport.configured: option("transport","Clip playback","Lecture du passage")
 			if run.active:
 				option("stop","End this attempt","Terminer cet essai")
 			option("close","Return to sailing","Retour au simulateur")
@@ -139,6 +149,8 @@ func render() -> void:
 			option("lesson-","Previous exercise","Exercice précédent")
 		"exercise":
 			lines.append(str(spec[lang_key]))
+			lines.append(Coach.field(str(spec.metric),"label",lang_key))
+			lines.append(Coach.field(str(spec.metric),"observe",lang_key))
 			lines.append(str(spec["hint_"+lang_key]))
 			lines.append(tr2("Target","Cible")+"  %.0f…%.0f° · %.0f s" % [spec.low,spec.high,spec.hold])
 			lines.append(tr2("Time limit","Temps limite")+"  "+time_text(spec.timeout))
@@ -202,6 +214,14 @@ func render() -> void:
 			option("clip_jump","Load starting frame","Charger la première heure")
 			option("clip_end","Inspect ending frame","Examiner la dernière heure")
 			option("clip_mark","Save starting point","Enregistrer le départ")
+			option("configure","Rehearse this clip","Répéter ce passage")
+		"transport":
+			lines.append_array(transport.summary(fr,host.sim_s))
+			option("play_clip","Play from start","Lire depuis le début")
+			option("loop_clip","Loop: "+str(transport.looped),"Boucle : "+("oui" if transport.looped else "non"))
+			option("clip_speed","Speed ×"+str(transport.SPEEDS[transport.speed_index]),"Vitesse ×"+str(transport.SPEEDS[transport.speed_index]))
+			if transport.playing: option("stop_clip","End rehearsal","Terminer la répétition")
+			option("discard_clip","Clear clip selection","Effacer la sélection")
 		"marks":
 			lines.append(tr2("SAVED STARTING POINTS","POINTS DE DÉPART"))
 			option("save","Save current time and position","Enregistrer ce point")
@@ -214,9 +234,28 @@ func render() -> void:
 			lines.append(marker_text(journal.marks[mark_index]))
 			lines.append(str(journal.marks[mark_index].file).get_file())
 			option("recall","Resume from this point","Reprendre ici")
+			option("point_compare","Compare instruments","Comparer les instruments")
 			option("delete","Remove this saved point","Effacer ce point")
 			option("marks","All saved points","Tous les points")
+		"point_compare":
+			lines.append_array(Checkpoint.compare(journal.marks[mark_index],latest_frame,fr))
+			option("mark","Back to saved point","Retour au point")
+		"progress":
+			var record := journal.exercise_record(str(spec.id))
+			lines.append(tr2("EXERCISE PROGRESS", "SUIVI DES EXERCICES"))
+			lines.append(str(spec[lang_key]))
+			lines.append(tr2("Completed / scored", "Réussis / évalués") + "  %d / %d" % [record.completed, record.attempts])
+			if record.valid > 0:
+				lines.append(tr2("Time in target", "Temps dans la cible") + "  %.0f %%" % (100.0 * record.in_band / record.valid))
+				lines.append(tr2("Best hold", "Meilleur maintien") + "  " + time_text(record.best))
+			else:
+				lines.append(tr2("No scored readings yet", "Aucune mesure évaluée"))
+			option("exercise", "Practice this exercise", "Faire cet exercice")
+			option("progress_next", "Next exercise", "Exercice suivant")
+			option("progress_prev", "Previous exercise", "Exercice précédent")
+			option("suggest", "Find next exercise to practice", "Trouver un exercice à travailler")
 		"history":
+			option("progress", "Review exercise progress", "Consulter le suivi des exercices")
 			var totals := journal.totals()
 			lines.append(tr2("PRACTICE LOG","JOURNAL"))
 			lines.append("%d / %d · %.0f s" % [totals.complete,totals.runs,totals.seconds])
@@ -240,6 +279,7 @@ func render() -> void:
 			lines.append(tr2("Measured range","Plage mesurée")+"  "+reading(result.min)+" … "+reading(result.max))
 			option("retry","Retry exercise here","Réessayer ici")
 			option("trace","Inspect attempt timeline","Examiner la chronologie")
+			option("coaching","Review control technique","Revoir la technique")
 			option("run_compare","Compare with previous attempt","Comparer à l’essai précédent")
 			option("courses","Training courses","Parcours guidés")
 			option("history","All attempts","Tous les essais")
@@ -252,6 +292,14 @@ func render() -> void:
 		"run_compare":
 			lines.append_array(debrief.compare_stats(journal.runs[entry],debrief.previous(journal.runs,entry),fr))
 			option("run","Back to attempt","Retour à l’essai")
+		"coaching":
+			var result: Dictionary = journal.runs[entry]
+			for item in Exercises.EXERCISES:
+				if item.id == result.id:
+					lines.append_array(Coach.report(item,result,lang_key))
+					break
+			option("retry","Try again","Réessayer")
+			option("trace","Inspect attempt timeline","Examiner la chronologie")
 	for i in range(entries.size()):
 		lines.append(("›  " if i == cursor else "    ")+str(entries[i][1]))
 	if notice != "":
@@ -299,6 +347,19 @@ func activate() -> void:
 		"close": close()
 		"resume": close(); host.paused = false
 		"exercises","exercise","history","run","marks","mark": show_page(action)
+		"progress":
+			show_page("progress")
+		"progress_next","progress_prev":
+			lesson = posmod(lesson + (1 if action == "progress_next" else -1), Exercises.EXERCISES.size())
+		"suggest":
+			lesson = journal.suggested_exercise(Exercises.EXERCISES)
+			var record := journal.exercise_record(str(Exercises.EXERCISES[lesson].id))
+			if record.attempts == 0:
+				notice = tr2("Try this for the first time", "À découvrir")
+			elif record.last == "expired":
+				notice = tr2("Try again after a timed-out attempt", "Réessayez après un essai hors délai")
+			else:
+				notice = tr2("Revisit a completed exercise", "Refaites un exercice réussi")
 		"weather":
 			if host.no_data:
 				notice = tr2("No weather at this departure","Météo indisponible à cette date")
@@ -312,7 +373,19 @@ func activate() -> void:
 		"clip_length": finder.cycle_duration(); show_page("clips")
 		"clip_station": finder.cycle_station(); show_page("clips")
 		"clip_next": finder.next(1)
-		"clip_detail","run_compare": show_page(action)
+		"clip_detail","run_compare","transport","point_compare","coaching": show_page(action)
+		"configure":
+			var clip := finder.current()
+			if not clip.is_empty():
+				var count: int = finder.data.samples[int(clip.station)].hours.size()
+				transport.set_clip(host.store.path,host.store.label(host.lang),clip.nm,clip.start,clip.length,count)
+				transport.set_live_speed(host.time_scale)
+				show_page("transport")
+		"play_clip": play_clip()
+		"loop_clip": transport.looped = not transport.looped
+		"clip_speed": transport.next_speed(1)
+		"stop_clip": transport.stop("user"); show_page("home")
+		"discard_clip": transport.clear(); show_page("home")
 		"clip_jump","clip_end","clip_mark":
 			var clip := finder.current()
 			if not clip.is_empty():
@@ -376,7 +449,7 @@ func activate() -> void:
 			recall(data)
 		"save":
 			if not host.no_data:
-				journal.add_mark(context_now())
+				journal.add_mark(Checkpoint.capture(host,context_now(),latest_frame))
 				mark_index = 0
 				notice = tr2("Point saved","Point enregistré")
 		"mark+": mark_index = posmod(mark_index+1,journal.marks.size())
@@ -408,10 +481,35 @@ func recall(point: Dictionary) -> void:
 	host.progress_nm = clampf(float(point.nm),0,maxf(0,float(host.leg.length_nm)-0.01))
 	host.helm.reset()
 	host.phys_state = BoatPhysics.start_state()
+	Checkpoint.restore(host,point)
 	close()
 	host.paused = true
 
+func play_clip() -> void:
+	var point := {"file":transport.file,"seconds":transport.start_seconds,"nm":transport.start_nm}
+	if not host.files.has(transport.file):
+		notice = tr2("Bake unavailable","Données indisponibles")
+		return
+	recall(point)
+	if host.no_data or not transport.begin(host.store.path): return
+	host.time_scale = float(transport.SPEEDS[transport.speed_index])
+	host.paused = false
+
+func after_advance() -> bool:
+	var action := transport.evaluate(host.store.path,host.sim_s,host.progress_nm,float(host.leg.length_nm))
+	if action=="loop":
+		play_clip()
+		return true
+	if action=="finish":
+		record_end("ended")
+		if not opened: toggle()
+		was_paused = true
+		show_page("transport")
+		return true
+	return false
+
 func tick(dt: float, frame: Dictionary) -> void:
+	latest_frame = frame
 	if not opened and not host.paused:
 		instruments.sample(dt,frame,host.sim_s,host.progress_nm)
 	if not run.active or opened or host.paused:
@@ -427,7 +525,7 @@ func tick(dt: float, frame: Dictionary) -> void:
 func strip() -> String:
 	if not run.active:
 		return tr2("G Practice · XR Credits + right stick click","G Exercices · XR Crédits + clic stick droit")
-	return "%s · %s · %.0f…%.0f° · %.1f / %.0f s" % [run.exercise[host.lang],reading(run.latest),run.exercise.low,run.exercise.high,run.streak,run.exercise.hold]
+	return "%s · %s · %.0f…%.0f° · %.1f / %.0f s\n%s" % [run.exercise[host.lang],reading(run.latest),run.exercise.low,run.exercise.high,run.streak,run.exercise.hold,Coach.reaction(run.exercise,run.latest,host.lang)]
 
 func keyboard(ev: InputEvent) -> bool:
 	if not (ev is InputEventKey and ev.pressed and not ev.echo):

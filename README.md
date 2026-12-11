@@ -21,6 +21,20 @@ Boat speed uses an estimated polar. The HUD says “estimated polar”. Missing 
 
 **This application is a simulation only. It is not for navigation.** Do not use it to plan a passage, to judge depth, or to make any safety decision at sea.
 
+### Practice in the cockpit
+
+Press **G**, or open Credits in XR and click the right stick. Use the arrow keys and Enter
+on desktop. In XR, use A/B to move, the stick click to select and grip to go back.
+
+1. Select an exercise or enroll in a course. Read the target and start the exercise.
+2. Steer or adjust the sheet. The cockpit tracks how long you hold the target.
+3. Open the debrief to inspect where you entered or left the target range. Repeat the exercise
+   on the same departure to compare attempts in the practice log.
+
+To rehearse under specific conditions, open the weather browser and select a station.
+Find a stretch of matching weather, choose the playback speed and start or loop the passage.
+Save a starting point to revisit the same voyage time, helm and sheet settings.
+
 ### Build and run
 
 Godot **4.7.2**.
@@ -100,6 +114,22 @@ La vitesse du bateau utilise une polaire estimée. Le HUD affiche « polaire est
 ### Simulation uniquement — pas pour la navigation
 
 **Cette application est une simulation uniquement. Elle ne sert pas à la navigation.** Ne l’utilisez pas pour préparer une traversée, juger une profondeur, ni prendre une décision de sécurité en mer.
+
+### Exercices au cockpit
+
+Appuyez sur **G** ou, en XR, ouvrez les crédits puis cliquez sur le stick droit.
+Utilisez les flèches et Entrée au clavier. En XR, utilisez A/B pour naviguer,
+le clic du stick pour valider et la poignée pour revenir.
+
+1. Choisissez un exercice ou un parcours. Lisez la cible et lancez l’exercice.
+2. Agissez sur la barre ou l’écoute. Le cockpit mesure la durée du maintien dans la cible.
+3. Consultez le bilan pour repérer les entrées et sorties de la plage cible. Rejouez
+   l’exercice à la même date de départ pour comparer les tentatives dans le journal.
+
+Pour travailler dans des conditions précises, choisissez une station dans le navigateur météo.
+Cherchez une période qui répond à vos critères, choisissez la vitesse de lecture et lancez
+le passage en lecture simple ou en boucle. Enregistrez un point de départ pour retrouver
+l’heure de simulation et les réglages de barre et d’écoute.
 
 ### Compiler et lancer
 
