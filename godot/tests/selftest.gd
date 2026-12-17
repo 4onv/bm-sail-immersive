@@ -2599,6 +2599,7 @@ func _pico45() -> bool:
 	ok = _pico45_menu_modal() and ok
 	ok = _pico45_helm_frozen() and ok
 	ok = _pico45_menu_panel_in_view() and ok
+	ok = _practice_panel_in_view() and ok
 	ok = _pico45_scripted_regatta() and ok
 	ok = _pico45_locks_in_run() and ok
 	ok = _pico45_port_panel_rule() and ok
@@ -2831,7 +2832,7 @@ func _pico45_gap_line() -> bool:
 func _pico45_menu_items_state() -> bool:
 	var ok := true
 	var expect := {
-		XrMenu.CTX_FREE: "free+,regatta+,staged+,stop_port+,port_info-,next_port+,settings+,credits+,close+",
+		XrMenu.CTX_FREE: "free+,regatta+,staged+,practice+,stop_port+,port_info-,next_port+,settings+,credits+,close+",
 		XrMenu.CTX_PORT: "free+,regatta+,staged+,cast_off+,port_info+,next_port+,settings+,credits+,close+",
 		XrMenu.CTX_PRESTART: "free+,regatta+,staged+,cast_off+,port_info+,next_port+,settings+,credits+,restart+,close+",
 		XrMenu.CTX_RUN: "free-,regatta-,staged-,stop_port-,port_info-,next_port-,settings+,credits+,restart+,resume+",
@@ -3472,3 +3473,49 @@ func _pico45_free_sail_unchanged() -> bool:
 	m.queue_free()
 	print("pico45_free_sail_unchanged opens in the cockpit ", in_cockpit, ", Free sail idle, autopilot on, offset 0, voyage x120, underway, no panel or beacon shown ", panels_hidden, ", HUD shown, boat moving ", "OK" if good else "FAIL")
 	return good
+
+func _practice_panel_in_view() -> bool:
+	var scene := _pico45_scene()
+	var practice = scene.practice
+	var ok := true
+	practice.journal.runs.clear()
+	practice.journal.marks.clear()
+	practice.open()
+	practice.browse.reset(scene.store.data, 0, 0)
+	practice.finder.reset(scene.store.data)
+	for language in ["en", "fr"]:
+		scene.lang = language
+		var pages := 0
+		var worst := {}
+		for screen in ["home", "exercise", "courses", "weather", "clips", "progress", "history", "marks"]:
+			var variants := 1
+			if screen == "exercise":
+				variants = practice.Exercises.EXERCISES.size()
+			if screen == "courses":
+				variants = practice.courses.TRACKS.size()
+			for idx in variants:
+				if screen == "courses":
+					practice.courses.selection = idx
+				if screen == "exercise":
+					practice.lesson = idx
+				practice.show_page(screen)
+				while true:
+					pages += 1
+					var fit := _pico45_in_view(practice.drawn_lines, true)
+					if not fit.ok:
+						print("FAIL practice panel ", screen, " ", language, " ", _pico45_view_str(fit))
+						ok = false
+					if worst.is_empty() or fit.lines > worst.lines:
+						worst = fit
+					var more := ""
+					for row in scene.menu.rows:
+						if str(row.id).begins_with("more:"):
+							more = row.id
+					if more == "":
+						break
+					practice.select_row(more)
+					if practice.section == 0:
+						break
+		print("Practice panel ", language, " pages ", pages, " ", _pico45_view_str(worst))
+	scene.free()
+	return ok

@@ -69,6 +69,7 @@ var _trim_target := NAN
 var run := ScenarioRun.new()   # PICO-45 scenario state (Free sail = idle)
 var ghosts: Array[GhostAgent] = []
 var beacons: Array[GhostBeacon] = []
+var practice := preload("res://scripts/practice/console.gd").new()
 var menu := XrMenu.new()   # PICO-45 cockpit menu
 var ray_lines := {}
 var _results_shown := ""
@@ -161,6 +162,7 @@ func _build_world() -> void:
 	hud_panel.attach(boat, cam)
 	route.attach(boat, cam)
 	menu.attach(boat, cam)
+	practice.setup(self)
 	# PICO-45 ghost beacons: home-made primitives (ghost_beacon.gd), hidden outside a Regatta run.
 	for colour in [Color(1.0, 0.55, 0.1), Color(0.75, 0.35, 1.0)]:
 		var b := GhostBeacon.new()
@@ -303,6 +305,10 @@ func _load_index(i: int) -> void:
 
 ## Load the baked file that covers requested_date, or the labelled no-data state.
 func _apply_date(requested_date: String) -> void:
+	practice.record_end("changed")
+	practice.instruments.reset()
+	practice.transport.stop("departure")
+	practice.latest_frame.clear()
 	var clock := SailDatePicker.utc_today()
 	var result := picker.resolve(requested_date, clock)
 	selected_date = requested_date.substr(0, 10)
@@ -367,7 +373,9 @@ func _choose_highlight() -> void:
 func _toggle_lang() -> void:
 	lang = "en" if lang == "fr" else "fr"
 	_refresh_date_list()
-	if menu.is_open:
+	if practice.opened:
+		practice.render()
+	elif menu.is_open:
 		menu.redraw(_menu_ctx())
 
 func _toggle_credits() -> void:
@@ -547,6 +555,7 @@ func _open_menu() -> void:
 	menu.open_menu(_menu_ctx())
 
 func _close_menu() -> void:
+	practice.opened = false
 	menu.close_menu()
 	for hand in ray_lines:
 		(ray_lines[hand] as MeshInstance3D).visible = false
@@ -559,6 +568,12 @@ func _toggle_menu() -> void:
 
 func _menu_activate() -> void:
 	var id := menu.activate()
+	if practice.opened:
+		practice.select_row(id)
+		return
+	if id == XrMenu.R_PRACTICE:
+		practice.open()
+		return
 	if id == "":
 		return
 	if id.begins_with("stage:"):
@@ -661,7 +676,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		_toggle_menu()
 		return
 	if menu.is_open:
-		if ev.is_action_pressed("menu_up"):
+		if practice.opened and ev.is_action_pressed("ui_cancel"):
+			practice.back()
+		elif ev.is_action_pressed("menu_up"):
 			menu.step_highlight(-1)
 			menu.set_highlight(menu.highlight)
 		elif ev.is_action_pressed("menu_down"):
@@ -800,6 +817,8 @@ func _process(dt: float) -> void:
 		if run.running():
 			_step_run(t_prev, p_prev, d_nm, dt)
 		elif not run.is_scenario():
+			if practice.after_advance():
+				return
 			var L := float(leg["length_nm"])
 			if progress_nm >= L or sim_s >= 48.0 * 3600.0:
 				_load_index(file_idx)   # Free sail: leg finished, restart the same date (spike behaviour)
@@ -845,6 +864,10 @@ func _process(dt: float) -> void:
 		sail_wake.apply(boom_now, twa < 0.0, _boat_speed_kn, sea, _heel_deg)
 
 	sound.update(tws, _boat_speed_kn, hs, sea, ph)
+	if not held and not run.is_scenario():
+		practice.tick(dt, {"heading": _heading, "course": _course_at(progress_nm), "twa": twa,
+			"target": _trim_target, "sheet": helm.sheet_deg, "wind": tws, "gust": gust, "wave": hs,
+			"period": wvper, "heel": _heel_deg, "leeway": _leeway_deg, "speed": _boat_speed_kn})
 	_update_hud(tws, wdir, gust, hs, wvdir, wvper, twa)
 
 ## Active baked sample: voyage seconds and the leg position at progress_nm.
@@ -862,6 +885,8 @@ func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, 
 		t = store.label(lang)
 	var dep_shown := selected_date if selected_date != "" else store.departure_date()
 	var extra: PackedStringArray = []
+	if practice.run.active:
+		extra.append(practice.strip())
 	extra.append(BoatPhysics.hud_motion_line(lang, _heel_deg, _leeway_deg))
 	extra.append(helm.helm_line(lang) + "  ·  " + HelmInput.trim_line(lang, helm.trim_state(_trim_target)))
 	if sound != null and sound.is_muted():

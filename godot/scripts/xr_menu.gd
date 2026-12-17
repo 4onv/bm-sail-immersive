@@ -37,6 +37,7 @@ const LOCKED_COLOUR := Color(0.55, 0.55, 0.55)
 const TITLE_COLOUR := Color(0.7, 1.0, 0.8)
 const HIGHLIGHT_COLOUR := Color(0.12, 0.28, 0.55, 0.95)
 
+const LEVEL_PRACTICE := "practice"
 const LEVEL_MAIN := "main"
 const LEVEL_SETTINGS := "settings"
 const LEVEL_STAGES := "stages"
@@ -48,6 +49,7 @@ const CTX_PRESTART := "prestart"
 const CTX_RUN := "running"
 const CTX_RESULTS := "results"
 
+const R_PRACTICE := "practice"
 const R_FREE := "free"
 const R_REGATTA := "regatta"
 const R_STAGED := "staged"
@@ -122,6 +124,8 @@ static func main_rows(ctx: Dictionary) -> Array[Dictionary]:
 	for pair in [[R_REGATTA, "menu_regatta"], [R_STAGED, "menu_staged"]]:
 		var reason := "menu_locked_run" if run else "menu_locked_no_data"
 		out.append(_row(str(pair[0]), UiStrings.s(str(pair[1]), lang), not run and has_data, reason, lang))
+	if c == CTX_FREE and has_data:
+		out.append(_row(R_PRACTICE, UiStrings.s("menu_practice", lang), true, "", lang))
 	match c:
 		CTX_FREE:
 			out.append(_row(R_STOP_PORT, UiStrings.s("menu_stop_port", lang), true, "", lang))
@@ -190,7 +194,7 @@ static func title_for(lvl: String, ctx: Dictionary) -> String:
 	return UiStrings.s("menu_title", lang) + "  ·  " + UiStrings.s("menu_hint_ray", lang)
 
 static func footer_for(lvl: String, ctx: Dictionary) -> String:
-	if lvl == LEVEL_STAGES:
+	if lvl == LEVEL_STAGES or lvl == LEVEL_PRACTICE:
 		return ""
 	return UiStrings.s("menu_hint_stick", str(ctx.get("lang", "en")))
 
@@ -247,6 +251,9 @@ func step_highlight(step: int) -> void:
 	if rows.is_empty():
 		return
 	highlight = posmod(highlight + step, rows.size())
+	if level == LEVEL_PRACTICE and step != 0:
+		while not rows[highlight].enabled:
+			highlight = posmod(highlight + signi(step), rows.size())
 
 ## Row id to activate, or "" when the highlighted row is locked.
 func activate() -> String:
@@ -432,6 +439,12 @@ static func _quad(colour: Color, prio: int) -> MeshInstance3D:
 	return mi
 
 ## Redraw the open level (text, colours, row ranges, backing, highlight bar).
+func draw_practice(title: String, items: Array[Dictionary], selected: int) -> void:
+	level = LEVEL_PRACTICE
+	rows = items
+	highlight = clampi(selected, 0, items.size() - 1)
+	_draw({"practice_title": title})
+
 func redraw(ctx: Dictionary) -> void:
 	refresh(ctx)
 	_draw(ctx)
@@ -441,7 +454,7 @@ func _draw(ctx: Dictionary) -> void:
 		return
 	var c := ctx.duplicate()
 	c["page"] = page
-	var lines: Array[String] = [title_for(level, c)]
+	var lines: Array[String] = [str(ctx["practice_title"]) if level == LEVEL_PRACTICE else title_for(level, c)]
 	for r in rows:
 		lines.append(str(r["text"]))
 	var footer := footer_for(level, c)
@@ -469,7 +482,7 @@ func _draw(ctx: Dictionary) -> void:
 		if i == 0:
 			l.modulate = TITLE_COLOUR
 		elif i - 1 < rows.size():
-			l.modulate = Color(1, 1, 1) if bool(rows[i - 1]["enabled"]) else LOCKED_COLOUR
+			l.modulate = Color(1, 1, 1) if level == LEVEL_PRACTICE or bool(rows[i - 1]["enabled"]) else LOCKED_COLOUR
 			row_ranges.append(Vector2(y, y - h))
 		else:
 			l.modulate = Color(0.85, 0.9, 1.0)
