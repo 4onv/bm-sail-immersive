@@ -252,7 +252,9 @@ func step_highlight(step: int) -> void:
 		return
 	highlight = posmod(highlight + step, rows.size())
 	if level == LEVEL_PRACTICE and step != 0:
-		while not rows[highlight].enabled:
+		for i in rows.size():
+			if rows[highlight].enabled:
+				break
 			highlight = posmod(highlight + signi(step), rows.size())
 
 ## Row id to activate, or "" when the highlighted row is locked.
@@ -444,6 +446,10 @@ func draw_practice(title: String, items: Array[Dictionary], selected: int) -> vo
 	rows = items
 	highlight = clampi(selected, 0, items.size() - 1)
 	_draw({"practice_title": title})
+	# Read-only measurements are regular text, unlike a locked command.
+	for i in mini(rows.size(), labels.size() - 1):
+		if not rows[i].enabled:
+			labels[i + 1].modulate = Color(0.85, 0.9, 1.0)
 
 func redraw(ctx: Dictionary) -> void:
 	refresh(ctx)
@@ -482,7 +488,7 @@ func _draw(ctx: Dictionary) -> void:
 		if i == 0:
 			l.modulate = TITLE_COLOUR
 		elif i - 1 < rows.size():
-			l.modulate = Color(1, 1, 1) if level == LEVEL_PRACTICE or bool(rows[i - 1]["enabled"]) else LOCKED_COLOUR
+			l.modulate = Color(1, 1, 1) if bool(rows[i - 1]["enabled"]) else LOCKED_COLOUR
 			row_ranges.append(Vector2(y, y - h))
 		else:
 			l.modulate = Color(0.85, 0.9, 1.0)

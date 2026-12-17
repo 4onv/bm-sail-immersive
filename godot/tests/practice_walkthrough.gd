@@ -91,9 +91,28 @@ func walk() -> void:
 	check(menu.transport.set_clip(main.store.path, "Test passage", 0, 1, 2, 48), "configure passage")
 	menu.play_clip()
 	check(not main.paused and not menu.opened and menu.transport.playing, "start passage in cockpit")
+	main._process(0.5)
+	var stop_s: float = main.sim_s
+	var stop_nm: float = main.progress_nm
+	menu.open()
+	menu.show_page("transport")
+	menu.select_row("clip_speed")
+	check(main.time_scale == 600.0, "changing rehearsal speed updates the running clock")
+	menu.select_row("stop_clip")
+	check(menu.transport.can_resume(main.store.path), "user stop offers resume")
+	check(not menu.transport.can_resume("missing"), "never resume on another departure")
+	menu.close()
+	main._process(0.25)
+	check(main.sim_s > stop_s and menu.transport.cursor == stop_s, "free sailing cannot move a stopped rehearsal")
+	menu.open()
+	menu.show_page("transport")
+	choose(main,"resume_clip")
+	check(not main.paused and menu.transport.playing and is_equal_approx(main.sim_s,stop_s), "resume from saved voyage time")
+	check(is_equal_approx(main.progress_nm,stop_nm), "resume from saved route position")
 	main.sim_s = menu.transport.end_seconds - 0.01
 	main._process(0.1)
 	check(menu.opened and main.paused and menu.page == "transport", "passage stops at its boundary")
+	check(not menu.transport.can_resume(main.store.path), "completed pass offers replay only")
 	menu.transport.looped = true
 	menu.play_clip()
 	main.sim_s = menu.transport.end_seconds - 0.01

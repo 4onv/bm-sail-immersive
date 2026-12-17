@@ -41,6 +41,8 @@ func context_now() -> Dictionary:
 func open() -> void:
 	if not host.menu.is_open:
 		host._open_menu()
+	if transport.playing:
+		transport.set_live_speed(host.time_scale)
 	was_paused = host.paused
 	opened = true
 	notice = ""
@@ -188,7 +190,9 @@ func render() -> void:
 			option("clip_mark","Save starting point","Enregistrer le départ")
 			option("configure","Rehearse this clip","Répéter ce passage")
 		"transport":
-			lines.append_array(transport.summary(fr,host.sim_s))
+			lines.append_array(transport.summary(fr))
+			if transport.can_resume(host.store.path):
+				option("resume_clip","Resume from stop","Reprendre au dernier arrêt")
 			option("play_clip","Play from start","Lire depuis le début")
 			option("loop_clip","Loop: "+str(transport.looped),"Boucle : "+("oui" if transport.looped else "non"))
 			option("clip_speed","Speed ×"+str(transport.SPEEDS[transport.speed_index]),"Vitesse ×"+str(transport.SPEEDS[transport.speed_index]))
@@ -400,8 +404,15 @@ func select_row(action: String) -> void:
 				show_page("transport")
 		"play_clip": play_clip()
 		"loop_clip": transport.looped = not transport.looped
-		"clip_speed": transport.next_speed(1)
-		"stop_clip": transport.stop("user"); show_page("home")
+		"resume_clip": play_clip(true)
+		"clip_speed":
+			var speed := transport.next_speed(1)
+			if transport.playing:
+				host.time_scale = speed
+		"stop_clip":
+			transport.remember(host.sim_s, host.progress_nm)
+			transport.stop("user")
+			show_page("transport")
 		"discard_clip": transport.clear(); show_page("home")
 		"clip_jump","clip_end","clip_mark":
 			var clip := finder.current()
@@ -501,13 +512,19 @@ func recall(point: Dictionary) -> void:
 	close()
 	host.paused = true
 
-func play_clip() -> void:
-	var point := {"file":transport.file,"seconds":transport.start_seconds,"nm":transport.start_nm}
+func play_clip(resume := false) -> void:
+	if resume and not transport.can_resume(host.store.path):
+		notice = tr2("Resume unavailable","Reprise indisponible")
+		return
+	var point := {"file": transport.file,
+		"seconds": transport.cursor if resume else transport.start_seconds,
+		"nm": transport.resume_nm if resume else transport.start_nm}
 	if not host.files.has(transport.file):
 		notice = tr2("Bake unavailable","Données indisponibles")
 		return
 	recall(point)
 	if host.no_data or not transport.begin(host.store.path): return
+	transport.remember(host.sim_s, host.progress_nm)
 	host.time_scale = float(transport.SPEEDS[transport.speed_index])
 	host.paused = false
 

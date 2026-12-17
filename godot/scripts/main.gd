@@ -855,6 +855,11 @@ func _process(dt: float) -> void:
 	if is_finite(_heel_deg):
 		boat.rotation.z += deg_to_rad(_heel_deg)
 
+	if not held and not run.is_scenario():
+		practice.tick(dt, {"heading": _heading, "course": _course_at(progress_nm), "twa": twa,
+			"target": _trim_target, "sheet": helm.sheet_deg, "wind": tws, "gust": gust, "wave": hs,
+			"period": wvper, "heel": _heel_deg, "leeway": _leeway_deg, "speed": _boat_speed_kn})
+
 	# Ocean follows the boat and draws the baked sea (absent = flat, no foam).
 	# Uniforms stay finite inside OceanSurface.uniforms_for. Visual only.
 	ocean.follow(boat.position)
@@ -864,10 +869,6 @@ func _process(dt: float) -> void:
 		sail_wake.apply(boom_now, twa < 0.0, _boat_speed_kn, sea, _heel_deg)
 
 	sound.update(tws, _boat_speed_kn, hs, sea, ph)
-	if not held and not run.is_scenario():
-		practice.tick(dt, {"heading": _heading, "course": _course_at(progress_nm), "twa": twa,
-			"target": _trim_target, "sheet": helm.sheet_deg, "wind": tws, "gust": gust, "wave": hs,
-			"period": wvper, "heel": _heel_deg, "leeway": _leeway_deg, "speed": _boat_speed_kn})
 	_update_hud(tws, wdir, gust, hs, wvdir, wvper, twa)
 
 ## Active baked sample: voyage seconds and the leg position at progress_nm.
@@ -885,10 +886,10 @@ func _update_hud(tws: float, wdir: float, gust: float, hs: float, wvdir: float, 
 		t = store.label(lang)
 	var dep_shown := selected_date if selected_date != "" else store.departure_date()
 	var extra: PackedStringArray = []
-	if practice.run.active:
-		extra.append(practice.strip())
 	extra.append(BoatPhysics.hud_motion_line(lang, _heel_deg, _leeway_deg))
 	extra.append(helm.helm_line(lang) + "  ·  " + HelmInput.trim_line(lang, helm.trim_state(_trim_target)))
+	if practice.run.active:
+		extra.insert(0, practice.strip())
 	if sound != null and sound.is_muted():
 		extra.append(UiStrings.s("sound_off", lang))
 	if route.at_port and not route.panel_visible():
