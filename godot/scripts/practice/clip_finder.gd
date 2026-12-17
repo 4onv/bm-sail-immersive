@@ -1,14 +1,14 @@
 extends RefCounted
 ## Search consecutive frames in the selected departure. Each preset carries its measurement unit.
 const PRESETS := [
-	{"id":"wind10", "key":"wind_speed_10m", "min":10.0, "max":INF, "en":"Wind at least 10 kn", "fr":"Vent d’au moins 10 kn"},
-	{"id":"light", "key":"wind_speed_10m", "min":0.0, "max":6.0, "en":"Wind up to 6 kn", "fr":"Vent de 6 kn ou moins"},
-	{"id":"medium", "key":"wind_speed_10m", "min":6.0, "max":12.0, "en":"Wind 6–12 kn", "fr":"Vent de 6 à 12 kn"},
-	{"id":"gust", "key":"wind_gusts_10m", "min":15.0, "max":INF, "en":"Gusts at least 15 kn", "fr":"Rafales d’au moins 15 kn"},
-	{"id":"swell", "key":"swell_wave_height", "min":0.5, "max":INF, "en":"Swell at least 0.5 m", "fr":"Houle d’au moins 0,5 m"},
-	{"id":"small_wave", "key":"wave_height", "min":0.0, "max":1.0, "en":"Waves up to 1 m", "fr":"Vagues de 1 m ou moins"},
-	{"id":"wave", "key":"wave_height", "min":1.0, "max":2.5, "en":"Waves 1–2.5 m", "fr":"Vagues de 1 à 2,5 m"},
-	{"id":"long", "key":"wave_period", "min":8.0, "max":INF, "en":"Period at least 8 s", "fr":"Période d’au moins 8 s"},
+	{"id":"wind10", "metric":"wind_speed_10m", "min":10.0, "max":INF, "en":"Wind at least 10 kn", "fr":"Vent d’au moins 10 kn"},
+	{"id":"light", "metric":"wind_speed_10m", "min":0.0, "max":6.0, "en":"Wind up to 6 kn", "fr":"Vent de 6 kn ou moins"},
+	{"id":"medium", "metric":"wind_speed_10m", "min":6.0, "max":12.0, "en":"Wind 6–12 kn", "fr":"Vent de 6 à 12 kn"},
+	{"id":"gust", "metric":"wind_gusts_10m", "min":15.0, "max":INF, "en":"Gusts at least 15 kn", "fr":"Rafales d’au moins 15 kn"},
+	{"id":"swell", "metric":"swell_wave_height", "min":0.5, "max":INF, "en":"Swell at least 0.5 m", "fr":"Houle d’au moins 0,5 m"},
+	{"id":"small_wave", "metric":"wave_height", "min":0.0, "max":1.0, "en":"Waves up to 1 m", "fr":"Vagues de 1 m ou moins"},
+	{"id":"wave", "metric":"wave_height", "min":1.0, "max":2.5, "en":"Waves 1–2.5 m", "fr":"Vagues de 1 à 2,5 m"},
+	{"id":"long", "metric":"wave_period", "min":8.0, "max":INF, "en":"Period at least 8 s", "fr":"Période d’au moins 8 s"},
 ]
 const DURATIONS := [1, 3, 6, 12]
 var preset := 0
@@ -62,7 +62,7 @@ func scan() -> void:
 		var minimum := INF
 		var maximum := -INF
 		for i in range(frames.size()+1):
-			var raw: Variant = frames[i].get(spec.key) if i<frames.size() else null
+			var raw: Variant = frames[i].get(spec.metric) if i<frames.size() else null
 			if inside(raw,spec):
 				if start < 0: start = i
 				minimum = minf(minimum,float(raw))
@@ -98,5 +98,5 @@ func describe(fr: bool) -> PackedStringArray:
 	out.append("%d/%d · %.1f nm · %d h" % [index+1,clips.size(),clip.nm,clip.length])
 	out.append(stamp(clip.first,fr)+" → "+stamp(clip.last,fr))
 	var units: Dictionary = data.get("units",{})
-	out.append("Min %.1f · Max %.1f %s" % [clip.min,clip.max,units.get(PRESETS[preset].key,"")])
+	out.append("Min %.1f · Max %.1f %s" % [clip.min,clip.max,units.get(PRESETS[preset].metric,"")])
 	return out
