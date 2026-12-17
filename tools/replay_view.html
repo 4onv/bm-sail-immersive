@@ -1,0 +1,86 @@
+<section aria-label="Inspect frames">
+<style>
+#inspect {padding:1rem;border:1px solid #789;border-radius:.5rem}
+#inspect label{display:block;margin:.5rem 0}#seek{width:min(40rem,100%)}#plot{width:100%;height:9rem}
+#inspect button,#inspect select{font:inherit;padding:.35rem}
+@media print{#control{display:none}}
+</style>
+<div id="inspect">
+<h2>Frame inspection</h2>
+<div id="control">
+<label>Metric <select id="metric"></select></label>
+<label>Frame <input type="range" id="seek" min="0" step="1" value="0"></label>
+<button id="prev" type="button">Previous</button>
+<button id="next" type="button">Next</button>
+<button id="peak" type="button">Peak frame</button>
+<button id="missing" type="button">Next missing value</button>
+</div>
+<svg id="plot" viewBox="0 0 640 120" role="img" aria-label="Selected metric across replay frames"></svg>
+<p id="reading" aria-live="polite"></p>
+</div></section>
+<script type="application/json" id="frames">__REPLAY__</script>
+<script>
+"use strict";
+const replay = JSON.parse(document.getElementById("frames").textContent);
+const rows = replay.timeline;
+const control = id => document.getElementById(id);
+const metric = control("metric");
+const seek = control("seek");
+const labels = replay.metric_labels;
+for (const [key,name] of Object.entries(labels)) {
+  const option = document.createElement("option");
+  option.value = key;
+  option.textContent = name;
+  metric.append(option);
+}
+seek.max = rows.length - 1;
+function svg(name, attributes) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg",name);
+  for (const [key,val] of Object.entries(attributes)) el.setAttribute(key,val);
+  return el;
+}
+function draw() {
+  const index = Number(seek.value);
+  const key = metric.value;
+  const values = rows.map(row=>row[key]);
+  const valid = values.filter(Number.isFinite);
+  const maximum = Math.max(1,...valid);
+  const x = i=>8 + i * 624 / Math.max(1,rows.length-1);
+  const y = v=>110 - v * 100 / maximum;
+  const chart = control("plot");
+  chart.replaceChildren(svg("line",{x1:8,y1:110,x2:632,y2:110,stroke:"#999"}));
+  let previous = null;
+  for (let i=0;i<values.length;i++) {
+    const value = values[i];
+    if (!Number.isFinite(value)) {previous=null; continue}
+    const point = [x(i),y(value)];
+    if (previous) chart.append(svg("line",{x1:previous[0],y1:previous[1],x2:point[0],y2:point[1],stroke:"#167487","stroke-width":2}));
+    chart.append(svg("circle",{cx:point[0],cy:point[1],r:2,fill:"#167487"}));
+    previous = point;
+  }
+  chart.append(svg("line",{x1:x(index),x2:x(index),y1:4,y2:115,stroke:"#aa5500","stroke-width":2}));
+  const row = rows[index];
+  control("reading").textContent = "Frame "+row.frame+" · "+row.time+" · "+labels[key]+" "+
+    (Number.isFinite(row[key]) ? row[key]+" "+replay.units[key] : "n/a");
+  control("prev").disabled = index===0;
+  control("next").disabled = index===rows.length-1;
+  control("peak").disabled = valid.length===0;
+  control("missing").disabled = valid.length===rows.length;
+}
+function go(index) {seek.value = index; draw()}
+control("prev").onclick = ()=>go(Number(seek.value)-1);
+control("next").onclick = ()=>go(Number(seek.value)+1);
+control("peak").onclick = ()=>{
+  const values = rows.map(r=>r[metric.value]);
+  go(values.indexOf(Math.max(...values.filter(Number.isFinite))));
+};
+control("missing").onclick = ()=>{
+  for (let i=1;i<=rows.length;i++) {
+    const n = (Number(seek.value)+i)%rows.length;
+    if (!Number.isFinite(rows[n][metric.value])) {go(n);break}
+  }
+};
+seek.oninput = draw;
+metric.onchange = draw;
+draw();
+</script>

@@ -1,0 +1,5 @@
+# Both historical hits are the weather metric wind_gusts_10m in the gust preset.
+# Gitleaks 8.30.1 scans all fork refs, including the original replay branch.
+# Scope each exception to the reviewed commit, path, rule and line.
+29c49766ce5b4ee32783f54771a62af9bcd15e2e:godot/scripts/practice/clip_finder.gd:generic-api-key:7
+f94391c4d05eaca5294a47dc7b4397f3399fbc29:godot/scripts/practice/clip_finder.gd:generic-api-key:7
