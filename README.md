@@ -21,6 +21,18 @@ Boat speed uses an estimated polar. The HUD says “estimated polar”. Missing 
 
 **This application is a simulation only. It is not for navigation.** Do not use it to plan a passage, to judge depth, or to make any safety decision at sea.
 
+### Practice from Free sail
+
+While underway in Free sail with a baked departure, open the cockpit menu with Tab,
+gamepad Start or a 0.6 second hold on the left Menu button. Choose **Practice**,
+then the highlighted drill to start or repeat it. Select with Enter, gamepad A or
+the XR trigger. Grip changes language. Use Back for the parent page or Tab to close.
+
+Follow the **drill target** in the HUD and hold the range until the debrief opens.
+Practice log compares attempts on the same departure. To rehearse a weather passage,
+choose Find a weather clip, select a match and choose playback speed or looping.
+Progress and saved starting points stay on this device.
+
 ### Build and run
 
 Godot **4.7.2**.
@@ -101,6 +113,19 @@ La vitesse du bateau utilise une polaire estimée. Le HUD affiche « polaire est
 ### Simulation uniquement — pas pour la navigation
 
 **Cette application est une simulation uniquement. Elle ne sert pas à la navigation.** Ne l’utilisez pas pour préparer une traversée, juger une profondeur, ni prendre une décision de sécurité en mer.
+
+### Exercices en navigation libre
+
+En navigation libre, en mer et avec des données météo, ouvrez le menu avec Tab,
+Start ou un appui de 0,6 seconde sur Menu à gauche. Choisissez **Exercices** puis
+la ligne en surbrillance pour commencer ou refaire un exercice. Validez avec Entrée,
+A sur la manette ou la gâchette XR. La poignée change la langue. Retour remonte
+d’un niveau et Tab ferme le menu.
+
+Maintenez la cible de l’exercice jusqu’au bilan. Le journal compare les essais
+à la même date. Pour répéter un passage météo, recherchez un passage, choisissez
+un résultat puis la vitesse ou la boucle. La progression et les points de départ
+sont enregistrés sur cet appareil.
 
 ### Compiler et lancer
 

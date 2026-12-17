@@ -11,6 +11,11 @@ extends RefCounted
 ## helm_input.gd, mode labels in the baked files) stay where they are.
 
 const TABLE := {
+	"menu_practice": {"en": "Practice", "fr": "Exercices"},
+	"practice_start": {"en": "Start drill", "fr": "Commencer"},
+	"practice_repeat": {"en": "Repeat", "fr": "Refaire"},
+	"practice_more": {"en": "Next page", "fr": "Page suivante"},
+	"practice_target": {"en": "Drill target", "fr": "Cible de l’exercice"},
 	"hud_departure": {
 		"en": "Departure: %s  ·  t+%02d h %02d",
 		"fr": "Départ : %s  ·  t+%02d h %02d",
